@@ -1,0 +1,3205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEOLIST / TASK-SYS v1.0</title>
+</head>
+<body>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #080a06;
+    overflow: hidden;
+  }
+  #terminal-old-replaced { display:none; }
+  #scanline {
+    position: absolute; top:0;left:0;right:0;bottom:0;
+    background: repeating-linear-gradient(to bottom,transparent 0px,transparent 3px,rgba(0,0,0,0.08) 3px,rgba(0,0,0,0.08) 4px);
+    pointer-events: none; z-index: 10; border-radius: 6px;
+  }
+  #titlebar {
+    background: #0e1209; padding: 7px 14px;
+    display: flex; align-items: center;
+    border-bottom: 1px solid #1c2218; gap: 10px;
+  }
+  #titlebar .tl { font-family: 'VT323', monospace; font-size: 15px; color: #5a6e50; letter-spacing: 2px; }
+  #titlebar .tr { margin-left: auto; font-size: 11px; color: #2e3d28; letter-spacing: 1px; }
+  #status-dot { width:7px;height:7px;border-radius:50%;background:#4a6e38;animation:pulse 2.5s ease-in-out infinite; }
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+  #output { flex:1; padding:14px 16px 6px; overflow-y:auto; line-height:1.75; }
+  .line { white-space:pre-wrap; word-break:break-word; color:#7a8f70; }
+  .line.dim    { color:#2e3d28; }
+  .line.muted  { color:#3d5234; }
+  .line.info   { color:#6a9e58; }
+  .line.warn   { color:#8f8060; }
+  .line.err    { color:#7a4040; }
+  .line.done   { color:#2e4228; text-decoration:line-through; }
+  .line.head   { color:#9ab888; font-family:'VT323',monospace; font-size:16px; letter-spacing:1px; }
+  .line.sys    { color:#3d5234; font-style:italic; }
+  .line.bright { color:#b8ccaa; }
+  .line.alta   { color:#9e5858; }
+  .line.media  { color:#8f8060; }
+  .line.baixa  { color:#4a6e38; }
+  #inputrow {
+    display:flex; align-items:center;
+    padding:8px 16px 10px; border-top:1px solid #141a10;
+    background:#080a06; gap:6px; position: relative;
+  }
+  #prompt-label { color:#4a6e38; white-space:nowrap; user-select:none; font-size:13px; letter-spacing:1px; transition: color 0.2s; }
+  #prompt-label.config-mode { color:#8f8060; }
+  #cmd-input {
+    flex:1; background:transparent; border:none; outline:none;
+    color: transparent; font-family:'Share Tech Mono',monospace;
+    font-size:13px; caret-color:#6a9e58; letter-spacing:0.5px;
+    position: relative; z-index: 2;
+  }
+  #cmd-input::placeholder { color:#1c2218; }
+  #cmd-highlight {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px; letter-spacing: 0.5px;
+    pointer-events: none; white-space: pre;
+    display: flex; align-items: center;
+    z-index: 1;
+  }
+  #cmd-highlight .tok-cmd  { color: #7ab8cc; } /* azul suave */
+  #cmd-highlight .tok-rest { color: #a8b89a; }
+  #cmd-highlight .tok-quote { color: #c8925a; } /* laranja suave */
+  #noise-bar { height:2px; background:linear-gradient(to right,#0e1209,#2e4228,#1c2218,#0e1209); }
+
+  /* MV autocomplete popup */
+  #mv-popup {
+    position: absolute; bottom: 100%; left: 0; right: 0;
+    background: #0b0d09; border: 1px solid #2e4228;
+    border-bottom: none; z-index: 50;
+    max-height: 180px; overflow-y: auto;
+    display: none; flex-direction: column;
+  }
+  #mv-popup.open { display: flex; }
+  .mv-item {
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    color: #3d5234; padding: 5px 14px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    letter-spacing: 0.5px; white-space: nowrap; transition: background 0.1s;
+  }
+  .mv-item:hover { background: rgba(74,110,56,0.08); color: #6a9e58; }
+  .mv-item.selected { background: rgba(74,110,56,0.2); color: #9ab888; }
+  .mv-item-depth { color: #2e3d28; }
+  .mv-item-name { flex: 1; }
+  .mv-hint { font-size: 10px; color: #2e3d28; letter-spacing: 1px; padding: 4px 14px 5px; border-top: 1px solid #1c2218; }
+
+  /* Modal de imagem */
+  #img-modal {
+    display: none;
+    position: fixed; inset: 0; z-index: 600;
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px;
+  }
+  #img-modal.open { display: flex; }
+  #img-modal-inner {
+    border: 1px solid #2e4228;
+    background: #0b0d09;
+    padding: 10px;
+    max-width: 80vw; max-height: 78vh;
+    display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 0 40px rgba(74,110,56,0.15);
+    position: fixed;
+  }
+  #img-modal-bar {
+    font-family: 'VT323', monospace; font-size: 14px;
+    color: #5a6e50; letter-spacing: 2px;
+    display: flex; justify-content: space-between; align-items: center;
+    cursor: grab; user-select: none;
+  }
+  #img-modal-bar:active { cursor: grabbing; }
+  #img-modal-close {
+    cursor: pointer; color: #7a4040; font-size: 14px;
+    letter-spacing: 1px; font-family: 'Share Tech Mono', monospace;
+  }
+  #img-modal-close:hover { color: #9e5858; }
+  #img-modal img {
+    max-width: 76vw; max-height: 68vh;
+    object-fit: contain; display: block;
+    border: 1px solid #1c2218;
+  }
+  #img-modal-caption {
+    font-size: 11px; color: #3d5234; text-align: center; letter-spacing: 1px;
+  }
+  .task-thumb {
+    display: inline-block;
+    width: 28px; height: 20px;
+    object-fit: cover;
+    vertical-align: middle;
+    border: 1px solid #2e4228;
+    cursor: pointer;
+    margin-left: 4px;
+    opacity: 0.75;
+  }
+  .task-thumb:hover { opacity: 1; border-color: #4a6e38; }
+  #file-upload { display: none; }
+
+  /* Modal de ajuda interativa */
+  #help-modal {
+    display: none;
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(4,6,3,0.88);
+    align-items: center; justify-content: center;
+  }
+  #help-modal.open { display: flex; }
+  #help-modal-inner {
+    border: 1px solid #2e4228;
+    background: #0b0d09;
+    width: min(560px, 90vw);
+    max-height: 80vh;
+    overflow-y: auto;
+    display: flex; flex-direction: column;
+    box-shadow: 0 0 60px rgba(74,110,56,0.2);
+  }
+  #help-modal-bar {
+    font-family: 'VT323', monospace; font-size: 15px;
+    color: #5a6e50; letter-spacing: 2px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0e1209;
+    position: sticky; top: 0;
+  }
+  #help-modal-close-btn {
+    cursor: pointer; color: #7a4040;
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    letter-spacing: 1px;
+  }
+  #help-modal-close-btn:hover { color: #9e5858; }
+  #help-modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+  #help-modal-cmd {
+    font-family: 'VT323', monospace; font-size: 24px;
+    color: #9ab888; letter-spacing: 2px;
+  }
+  #help-modal-desc {
+    font-size: 13px; color: #7a8f70; line-height: 1.9;
+  }
+  #help-modal-examples {
+    border-top: 1px solid #1c2218; padding-top: 12px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ex-label {
+    font-size: 11px; color: #3d5234; letter-spacing: 1px; margin-bottom: 2px;
+  }
+  .ex-line {
+    font-size: 13px; color: #6a9e58;
+    background: #0e1209; padding: 6px 12px;
+    border-left: 2px solid #2e4228;
+    white-space: pre-wrap;
+  }
+  #help-modal-hint {
+    font-size: 11px; color: #2e3d28; text-align: right; letter-spacing: 1px;
+  }
+  .help-item { cursor: pointer; transition: background 0.1s; }
+  .help-item:hover { background: rgba(74,110,56,0.08); }
+  .help-item.selected { background: rgba(74,110,56,0.2) !important; color: #c8deba !important; }
+
+  /* Botão CAL na titlebar */
+  #cal-btn {
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #3d5234; letter-spacing: 2px;
+    cursor: pointer; padding: 2px 8px;
+    border: 1px solid #1c2218; border-radius: 2px;
+    transition: all 0.15s; user-select: none;
+    margin-left: 10px;
+  }
+  #cal-btn:hover, #cal-btn.active { color: #6a9e58; border-color: #2e4228; background: rgba(74,110,56,0.1); }
+
+  /* Painel calendário (substitui o output) */
+  #cal-panel {
+    display: none; flex: 1; flex-direction: column;
+    padding: 14px 20px; overflow-y: auto;
+  }
+  #cal-panel.open { display: flex; }
+
+  #cal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  #cal-month-label {
+    font-family: 'VT323', monospace; font-size: 20px;
+    color: #9ab888; letter-spacing: 3px;
+  }
+  .cal-nav {
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    color: #3d5234; cursor: pointer; padding: 2px 10px;
+    border: 1px solid #1c2218; border-radius: 2px;
+    user-select: none; transition: all 0.15s;
+  }
+  .cal-nav:hover { color: #6a9e58; border-color: #2e4228; }
+
+  #cal-grid { display: flex; flex-direction: column; gap: 4px; }
+  #cal-weekdays {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; margin-bottom: 4px;
+  }
+  .cal-wday {
+    font-size: 11px; color: #2e3d28; letter-spacing: 1px;
+    text-align: center; padding: 2px 0;
+  }
+  #cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal-day {
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    color: #3d5234; text-align: center;
+    padding: 6px 4px; border: 1px solid transparent;
+    border-radius: 2px; cursor: default;
+    position: relative; min-height: 36px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .cal-day.empty { pointer-events: none; }
+  .cal-day.today { color: #5a6e50; border-color: #1c2218; }
+  .cal-day.has-task {
+    color: #9ab888; border-color: #2e4228;
+    cursor: pointer; background: rgba(46,66,40,0.3);
+  }
+  .cal-day.has-task:hover { background: rgba(74,110,56,0.15); border-color: #4a6e38; }
+  .cal-day.selected {
+    background: rgba(74,110,56,0.25) !important;
+    border-color: #6a9e58 !important; color: #c8deba !important;
+  }
+  .cal-dot { width: 4px; height: 4px; border-radius: 50%; background: #4a6e38; }
+  .cal-dot.alta { background: #7a4040; }
+  .cal-dot.media { background: #8f8060; }
+  .cal-hint {
+    font-size: 11px; color: #2e3d28; letter-spacing: 1px;
+    margin-top: 14px; text-align: right;
+  }
+
+  /* Calendar task modal */
+  #cal-task-modal {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(4,6,3,0.88);
+    align-items: center; justify-content: center;
+  }
+  #cal-task-modal.open { display: flex; }
+  #cal-task-inner {
+    border: 1px solid #2e4228; background: #0b0d09;
+    width: min(480px, 90vw); max-height: 80vh; overflow-y: auto;
+    display: flex; flex-direction: column;
+    box-shadow: 0 0 60px rgba(74,110,56,0.2);
+  }
+  #cal-task-bar {
+    font-family: 'VT323', monospace; font-size: 15px;
+    color: #5a6e50; letter-spacing: 2px;
+    padding: 10px 14px; border-bottom: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0e1209; position: sticky; top: 0;
+  }
+  #cal-task-close {
+    cursor: pointer; color: #7a4040;
+    font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: 1px;
+  }
+  #cal-task-close:hover { color: #9e5858; }
+  #cal-task-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .cal-task-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid #1c2218; }
+  .cal-task-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .cal-task-name { font-size: 14px; color: #b8ccaa; }
+  .cal-task-meta { font-size: 11px; color: #3d5234; letter-spacing: 1px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .cal-task-meta span.alta  { color: #9e5858; }
+  .cal-task-meta span.media { color: #8f8060; }
+  .cal-task-meta span.baixa { color: #4a6e38; }
+
+  #terminal { background: #080a06; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: #a8b89a; border-radius: 0; overflow: hidden; flex: 1; height: 100vh; display: flex; flex-direction: column; border: none; position: relative; min-width: 0; }
+
+  /* Edit modal */
+  #edit-modal { display: none; position: fixed; inset: 0; z-index: 600; align-items: center; justify-content: center; }
+  #edit-modal.open { display: flex; }
+  #edit-inner { border: 1px solid #2e4228; background: #0b0d09; width: min(520px, 92vw); display: flex; flex-direction: column; box-shadow: 0 0 60px rgba(74,110,56,0.2); position: fixed; }
+  #edit-bar { font-family: 'VT323', monospace; font-size: 15px; color: #5a6e50; letter-spacing: 2px; padding: 10px 14px; border-bottom: 1px solid #1c2218; display: flex; justify-content: space-between; align-items: center; background: #0e1209; cursor: grab; user-select: none; }
+  #edit-bar:active { cursor: grabbing; }
+  #edit-close { cursor: pointer; color: #7a4040; font-family: 'Share Tech Mono', monospace; font-size: 12px; }
+  #edit-close:hover { color: #9e5858; }
+  #edit-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .edit-field { display: flex; flex-direction: column; gap: 4px; }
+  .edit-label { font-size: 10px; color: #3d5234; letter-spacing: 2px; }
+  .edit-input { background: #0e1209; border: 1px solid #1c2218; border-radius: 2px; color: #a8b89a; font-family: 'Share Tech Mono', monospace; font-size: 13px; padding: 6px 10px; outline: none; width: 100%; transition: border-color 0.15s; }
+  .edit-input:focus { border-color: #2e4228; }
+  .edit-select { background: #0e1209; border: 1px solid #1c2218; border-radius: 2px; color: #a8b89a; font-family: 'Share Tech Mono', monospace; font-size: 13px; padding: 6px 10px; outline: none; width: 100%; cursor: pointer; }
+  #edit-save { background: rgba(46,66,40,0.4); border: 1px solid #2e4228; color: #6a9e58; font-family: 'Share Tech Mono', monospace; font-size: 12px; padding: 7px 14px; cursor: pointer; letter-spacing: 1px; transition: all 0.15s; align-self: flex-end; border-radius: 2px; }
+  #edit-save:hover { background: rgba(74,110,56,0.3); border-color: #4a6e38; }
+  .folder-name-input { background: transparent; border: none; border-bottom: 1px solid #2e4228; color: #9ab888; font-family: 'Share Tech Mono', monospace; font-size: 11px; outline: none; width: 100%; padding: 0 2px; }
+
+  /* ── App layout ── */
+  #app { display: block; width: 100vw; height: 100vh; overflow: hidden; }
+  #terminal { background: #080a06; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: #a8b89a; overflow: hidden; width: 100vw; height: 100vh; display: flex; flex-direction: column; position: relative; }
+
+  /* ── Explorer button in titlebar ── */
+  #explorer-btn {
+    width: 24px; height: 24px; cursor: pointer; color: #3d5234;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid #1c2218; transition: all 0.15s;
+  }
+  #explorer-btn svg { width: 14px; height: 14px; display: block; }
+  #explorer-btn:hover, #explorer-btn.active { color: #6a9e58; border-color: #2e4228; background: rgba(74,110,56,0.1); }
+
+  /* ── Windows Explorer overlay ── */
+  #win-explorer {
+    display: none; position: fixed; inset: 0; z-index: 500;
+    align-items: center; justify-content: center;
+  }
+  #win-explorer.open { display: flex; }
+
+  #we-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(2,5,2,0.7);
+  }
+
+  #we-window {
+    position: fixed; z-index: 550;
+    width: min(920px, 94vw); height: min(620px, 88vh);
+    background: #080d06;
+    border: 1px solid #1c2a14;
+    display: flex; flex-direction: column;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(74,110,56,0.08);
+    animation: we-open 0.18s cubic-bezier(0.2,0,0.2,1);
+  }
+  @keyframes we-open {
+    from { opacity:0; transform: scale(0.97) translateY(8px); }
+    to   { opacity:1; transform: scale(1) translateY(0); }
+  }
+
+  /* Titlebar */
+  #we-titlebar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 8px 0 12px; height: 34px; flex-shrink: 0;
+    background: #0a1008; border-bottom: 1px solid #111c0e;
+    user-select: none; cursor: grab;
+  }
+  #we-titlebar:active { cursor: grabbing; }
+  #we-titlebar-left { display: flex; align-items: center; gap: 8px; }
+  #we-folder-ico { width: 14px; height: 14px; color: #4a6e38; }
+  #we-title { font-family: 'VT323', monospace; font-size: 14px; color: #4a6e38; letter-spacing: 3px; }
+  #we-titlebar-right { display: flex; align-items: center; gap: 2px; }
+  .we-win-btn {
+    width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; color: #2e3d28; transition: all 0.12s; border-radius: 2px;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+  }
+  .we-win-btn svg { width: 12px; height: 12px; display: block; }
+  .we-win-btn:hover { color: #6a9e58; background: rgba(74,110,56,0.12); }
+  .we-close-btn:hover { color: #cc5555; background: rgba(140,40,40,0.15) !important; }
+
+  /* Toolbar */
+  #we-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 10px; border-bottom: 1px solid #0f180c;
+    background: #090e07; flex-shrink: 0;
+  }
+  #we-path-bar {
+    flex: 1; background: #0b1109; border: 1px solid #141e10;
+    padding: 3px 10px; display: flex; align-items: center;
+  }
+  #we-path-text {
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #3d5234; letter-spacing: 0.5px;
+  }
+  #we-search-wrap {
+    display: flex; align-items: center; gap: 5px;
+    background: #0b1109; border: 1px solid #141e10;
+    padding: 3px 8px; width: 180px; transition: border-color 0.15s;
+  }
+  #we-search-wrap:focus-within { border-color: #2e4228; }
+  #we-search {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: #7a8f70; font-family: 'Share Tech Mono', monospace; font-size: 11px;
+  }
+  #we-search::placeholder { color: #1e2e1a; }
+
+  /* Body */
+  #we-body {
+    flex: 1; display: flex; overflow: hidden;
+  }
+
+  /* Left nav */
+  #we-nav {
+    width: 180px; flex-shrink: 0; border-right: 1px solid #0f180c;
+    background: #070c06; overflow-y: auto; padding: 8px 0;
+    display: flex; flex-direction: column;
+  }
+  #we-nav::-webkit-scrollbar { width: 3px; }
+  #we-nav::-webkit-scrollbar-thumb { background: #1c2a18; }
+  .we-nav-hdr {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px;
+    color: #1e2e1a; letter-spacing: 2px; padding: 6px 12px 3px;
+    user-select: none;
+  }
+  #we-nav-tree { padding: 2px 0; }
+  .we-nav-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 12px; cursor: pointer; user-select: none;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #2e4228; letter-spacing: 0.5px; transition: all 0.1s;
+  }
+  .we-nav-item:hover { background: rgba(74,110,56,0.07); color: #4a6e38; }
+  .we-nav-item.active { background: rgba(74,110,56,0.14); color: #6a9e58; }
+  .we-nav-folder {
+    display: flex; align-items: center; gap: 5px;
+    padding: 3px 8px 3px 10px; cursor: pointer;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #2e4228; transition: all 0.1s; user-select: none;
+  }
+  .we-nav-folder:hover { background: rgba(74,110,56,0.07); color: #4a6e38; }
+  .we-nav-folder.active { background: rgba(74,110,56,0.14); color: #6a9e58; }
+  .we-nav-folder-ico { width: 12px; height: 12px; flex-shrink: 0; }
+  .we-nav-folder-ico svg { width: 12px; height: 12px; }
+  .we-nav-indent { flex-shrink: 0; }
+
+  /* Content pane */
+  #we-content {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #we-content-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 14px; border-bottom: 1px solid #0f180c;
+    background: #090e07; flex-shrink: 0;
+  }
+  #we-content-title {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    color: #2e3d28; letter-spacing: 2px;
+  }
+  #we-view-btns { display: flex; gap: 2px; }
+  .we-view-btn {
+    width: 22px; height: 22px; cursor: pointer; color: #2e3d28;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 2px; transition: all 0.12s;
+  }
+  .we-view-btn svg { width: 11px; height: 11px; }
+  .we-view-btn:hover { color: #4a6e38; background: rgba(74,110,56,0.1); }
+  .we-view-btn.active { color: #6a9e58; background: rgba(74,110,56,0.15); }
+
+  #we-items {
+    flex: 1; overflow-y: auto; padding: 10px;
+  }
+  #we-items::-webkit-scrollbar { width: 4px; }
+  #we-items::-webkit-scrollbar-thumb { background: #1c2a18; }
+
+  /* Grid view */
+  #we-items.grid-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 6px; align-content: start;
+  }
+  /* List view */
+  #we-items.list-view {
+    display: flex; flex-direction: column; gap: 1px;
+  }
+
+  /* Folder card (grid) */
+  .we-folder-card {
+    border: 1px solid #141e10; background: #0a0f08;
+    padding: 10px 8px 8px;
+    cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    position: relative;
+  }
+  .we-folder-card:hover {
+    border-color: #2e4228; background: #0d1409;
+    transform: translateY(-2px);
+  }
+  .we-folder-card.selected { border-color: #4a6e38; background: #0e1a0c; }
+  .we-folder-card-ico {
+    width: 36px; height: 36px; color: #3d5234;
+    display: flex; align-items: center; justify-content: center;
+    transition: color 0.15s;
+  }
+  .we-folder-card:hover .we-folder-card-ico { color: #5a7a50; }
+  .we-folder-card.selected .we-folder-card-ico { color: #6a9e58; }
+  .we-folder-card-ico svg { width: 36px; height: 36px; }
+  .we-folder-card-name {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    color: #4a6e38; text-align: center; word-break: break-word;
+    line-height: 1.3;
+    transition: color 0.15s;
+  }
+  .we-folder-card:hover .we-folder-card-name { color: #6a9e58; }
+  .we-folder-card.selected .we-folder-card-name { color: #9ab888; }
+  .we-folder-card-count {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px;
+    color: #2e3d28; position: absolute; top: 4px; right: 5px;
+  }
+  .we-folder-card-acts {
+    display: none; position: absolute; top: 2px; left: 3px;
+    gap: 2px;
+  }
+  .we-folder-card:hover .we-folder-card-acts,
+  .we-folder-card.selected .we-folder-card-acts { display: flex; }
+  .we-card-act {
+    width: 14px; height: 14px; cursor: pointer; color: #2e3d28;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; transition: color 0.1s;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  .we-card-act:hover { color: #6a9e58; }
+  .we-card-act.del:hover { color: #9e5858; }
+
+  /* Folder row (list) */
+  .we-folder-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 8px; cursor: pointer; user-select: none;
+    border: 1px solid transparent; transition: all 0.1s;
+  }
+  .we-folder-row:hover { background: rgba(74,110,56,0.06); border-color: #141e10; }
+  .we-folder-row.selected { background: rgba(74,110,56,0.12); border-color: #2e4228; }
+  .we-folder-row-ico { width: 16px; height: 16px; color: #3d5234; flex-shrink: 0; }
+  .we-folder-row-ico svg { width: 16px; height: 16px; }
+  .we-folder-row-name {
+    flex: 1; font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #4a6e38; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .we-folder-row:hover .we-folder-row-name,
+  .we-folder-row.selected .we-folder-row-name { color: #7a9e70; }
+  .we-folder-row-meta {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    color: #1e2e1a; min-width: 60px; text-align: right;
+  }
+  .we-row-acts { display: none; gap: 2px; flex-shrink: 0; }
+  .we-folder-row:hover .we-row-acts,
+  .we-folder-row.selected .we-row-acts { display: flex; }
+  .we-row-act {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    color: #2e3d28; padding: 0 3px; cursor: pointer; transition: color 0.1s;
+  }
+  .we-row-act:hover { color: #6a9e58; }
+  .we-row-act.del:hover { color: #9e5858; }
+
+  /* Task row inside content pane */
+  .we-task-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 8px; cursor: pointer;
+    border: 1px solid transparent; transition: all 0.1s;
+  }
+  .we-task-row:hover { background: rgba(74,110,56,0.05); border-color: #0f180c; }
+  .we-task-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #2e3d28; }
+  .we-task-dot.alta { background: #7a4040; }
+  .we-task-dot.media { background: #8f8060; }
+  .we-task-dot.baixa { background: #4a6e38; }
+  .we-task-name {
+    flex: 1; font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #3d5234; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    transition: color 0.1s;
+  }
+  .we-task-row:hover .we-task-name { color: #5a7a50; }
+  .we-task-row.done-t .we-task-name { text-decoration: line-through; color: #1c2218; }
+  .we-task-meta {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px;
+    color: #1e2e1a; white-space: nowrap;
+  }
+  .we-task-row:hover .we-task-meta { color: #2e3d28; }
+  .we-task-mv {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    color: #2e3d28; cursor: pointer; padding: 0 3px; transition: color 0.1s;
+    display: none;
+  }
+  .we-task-row:hover .we-task-mv { display: block; }
+  .we-task-mv:hover { color: #6a9e58; }
+
+  /* Rename input inside card */
+  .we-rename-inp {
+    width: 100%; background: #0b1109; border: 1px solid #2e4228;
+    color: #a8b89a; font-family: 'Share Tech Mono', monospace; font-size: 10px;
+    padding: 2px 4px; outline: none; text-align: center;
+  }
+
+  #we-empty-msg {
+    display: none; position: absolute; inset: 0;
+    align-items: center; justify-content: center;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #1e2e1a; letter-spacing: 2px; pointer-events: none;
+  }
+  #we-items:empty + #we-empty-msg { display: flex; }
+
+  /* Statusbar */
+  #we-statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 12px; border-top: 1px solid #0f180c;
+    background: #070c06; flex-shrink: 0;
+  }
+  #we-status-left, #we-status-right {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px;
+    color: #1e2e1a; letter-spacing: 1px;
+  }
+
+  /* Folder name input in rename (nav) */
+  .folder-name-input {
+    background: transparent; border: none; border-bottom: 1px solid #2e4228;
+    color: #9ab888; font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    outline: none; width: 100%; padding: 0 2px;
+  }
+
+  /* drag-over highlight */
+  .we-folder-card.drag-over,
+  .we-folder-row.drag-over,
+  .we-nav-folder.drag-over { outline: 1px solid #4a6e38; background: rgba(74,110,56,0.15) !important; }
+
+  /* ── Description modal ── */
+  #desc-modal {
+    display: none; position: fixed; inset: 0; z-index: 600;
+    align-items: center; justify-content: center;
+  }
+  #desc-modal.open { display: flex; }
+  #desc-inner {
+    border: 1px solid #2e4228; background: #0b0d09;
+    width: min(500px, 92vw);
+    display: flex; flex-direction: column;
+    box-shadow: 0 0 60px rgba(74,110,56,0.2);
+    position: fixed;
+  }
+  #desc-bar {
+    font-family: 'VT323', monospace; font-size: 15px;
+    color: #5a6e50; letter-spacing: 2px;
+    padding: 10px 14px; border-bottom: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0e1209;
+    cursor: grab; user-select: none;
+  }
+  #desc-bar:active { cursor: grabbing; }
+  #desc-bar-actions { display: flex; gap: 12px; align-items: center; }
+  #desc-edit-btn {
+    cursor: pointer; color: #4a6e38;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    letter-spacing: 1px; transition: color 0.15s;
+  }
+  #desc-edit-btn:hover { color: #6a9e58; }
+  #desc-close {
+    cursor: pointer; color: #7a4040;
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    letter-spacing: 1px;
+  }
+  #desc-close:hover { color: #9e5858; }
+  #desc-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
+  #desc-task-name {
+    font-family: 'VT323', monospace; font-size: 20px;
+    color: #b8ccaa; letter-spacing: 1px; line-height: 1.2;
+  }
+  #desc-meta-row {
+    font-family: 'Share Tech Mono', monospace; font-size: 11px;
+    color: #3d5234; letter-spacing: 1px;
+    display: flex; gap: 12px; flex-wrap: wrap;
+  }
+  #desc-meta-row span.alta  { color: #9e5858; }
+  #desc-meta-row span.media { color: #8f8060; }
+  #desc-meta-row span.baixa { color: #4a6e38; }
+  #desc-sep { height: 1px; background: #1c2218; margin: 2px 0; }
+  #desc-label {
+    font-size: 10px; color: #2e3d28; letter-spacing: 2px;
+    font-family: 'Share Tech Mono', monospace;
+  }
+  #desc-textarea {
+    background: #0e1209; border: 1px solid #1c2218;
+    color: #7a8f70; font-family: 'Share Tech Mono', monospace;
+    font-size: 12px; line-height: 1.7; padding: 10px 12px;
+    outline: none; resize: vertical; min-height: 100px;
+    width: 100%; border-radius: 2px; letter-spacing: 0.3px;
+    transition: border-color 0.15s;
+  }
+  #desc-textarea:focus { border-color: #2e4228; color: #a8b89a; }
+  #desc-textarea::placeholder { color: #1c2218; }
+  #desc-save-row { display: flex; justify-content: flex-end; }
+  #desc-save-btn {
+    background: rgba(46,66,40,0.4); border: 1px solid #2e4228;
+    color: #6a9e58; font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; padding: 7px 14px; cursor: pointer;
+    letter-spacing: 1px; transition: all 0.15s; border-radius: 2px;
+  }
+  #desc-save-btn:hover { background: rgba(74,110,56,0.3); border-color: #4a6e38; }
+
+  /* ── Notes system ── */
+  #notes-modal {
+    display: none; position: fixed; inset: 0; z-index: 300;
+    background: rgba(4,6,3,0.92);
+    align-items: center; justify-content: center;
+  }
+  #notes-modal.open { display: flex; }
+  #notes-wrap {
+    border: 1px solid #2e4228; background: #0b0d09;
+    width: min(720px, 94vw); height: min(560px, 90vh);
+    display: flex; flex-direction: column;
+    box-shadow: 0 0 60px rgba(74,110,56,0.18);
+  }
+  #notes-bar {
+    font-family: 'VT323', monospace; font-size: 15px;
+    color: #5a6e50; letter-spacing: 2px;
+    padding: 9px 14px; border-bottom: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0e1209; flex-shrink: 0;
+  }
+  #notes-close { cursor: pointer; color: #7a4040; font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: 1px; }
+  #notes-close:hover { color: #9e5858; }
+  #notes-body { display: flex; flex: 1; overflow: hidden; }
+
+  /* List pane */
+  #notes-list-pane {
+    width: 200px; min-width: 200px; border-right: 1px solid #1c2218;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #notes-list-header {
+    padding: 8px 12px; font-size: 10px; color: #2e3d28;
+    letter-spacing: 2px; border-bottom: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-shrink: 0;
+  }
+  #notes-new-btn {
+    font-size: 14px; color: #3d5234; cursor: pointer;
+    padding: 0 4px; line-height: 1; border-radius: 2px;
+    transition: color 0.15s;
+  }
+  #notes-new-btn:hover { color: #6a9e58; }
+  #notes-list { flex: 1; overflow-y: auto; }
+  .note-item {
+    padding: 8px 12px; cursor: pointer;
+    border-bottom: 1px solid #0e1209;
+    transition: background 0.12s;
+  }
+  .note-item:hover { background: rgba(74,110,56,0.07); }
+  .note-item.selected { background: rgba(74,110,56,0.15); }
+  .note-item-title {
+    font-size: 12px; color: #7a8f70;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .note-item.selected .note-item-title { color: #9ab888; }
+  .note-item-meta { font-size: 10px; color: #2e3d28; margin-top: 2px; letter-spacing: 0.5px; }
+
+  /* Editor pane */
+  #notes-editor-pane {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #notes-editor-header {
+    padding: 8px 14px; border-bottom: 1px solid #1c2218;
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  #note-title-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    font-family: 'Share Tech Mono', monospace; font-size: 13px;
+    color: #9ab888; letter-spacing: 0.5px;
+  }
+  #note-title-input::placeholder { color: #2e3d28; }
+  #notes-del-btn {
+    font-size: 11px; color: #2e3d28; cursor: pointer;
+    padding: 2px 6px; border-radius: 2px; letter-spacing: 1px;
+    transition: all 0.12s; font-family: 'Share Tech Mono', monospace;
+    border: 1px solid transparent;
+  }
+  #notes-del-btn:hover { color: #9e5858; border-color: #3d1c1c; background: rgba(158,88,88,0.06); }
+  #note-body-input {
+    flex: 1; background: transparent; border: none; outline: none; resize: none;
+    font-family: 'Share Tech Mono', monospace; font-size: 12px;
+    color: #7a8f70; line-height: 1.9; padding: 14px 16px;
+    letter-spacing: 0.3px;
+  }
+  #note-body-input::placeholder { color: #1c2218; }
+  #notes-footer {
+    padding: 6px 14px; border-top: 1px solid #1c2218;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-shrink: 0;
+  }
+  #notes-hint { font-size: 10px; color: #1c2218; letter-spacing: 1px; }
+  #notes-save-btn {
+    background: rgba(46,66,40,0.4); border: 1px solid #2e4228;
+    color: #6a9e58; font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; padding: 5px 12px; cursor: pointer;
+    letter-spacing: 1px; transition: all 0.15s; border-radius: 2px;
+  }
+  #notes-save-btn:hover { background: rgba(74,110,56,0.3); border-color: #4a6e38; }
+  #notes-empty {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #1c2218; letter-spacing: 2px; font-style: italic;
+  }
+</style>
+
+<div id="app">
+
+
+<div id="terminal">
+  <div id="scanline"></div>
+  <div id="titlebar">
+    <div id="status-dot"></div>
+    <div class="tl">NEOLIST / TASK-SYS v1.0</div>
+    <div id="explorer-btn" title="Folder explorer">
+      <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M1 4.5C1 3.7 1.6 3.1 2.4 3.1L6 3.1L7.3 1.8L14 1.8C14.6 1.8 15 2.3 15 3L15 13C15 13.6 14.5 14.2 13.8 14.2L2.2 14.2C1.5 14.2 1 13.6 1 13Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="tr">UNIT-04 // SIGNAL: STRONG</div>
+  </div>
+  <div id="noise-bar"></div>
+  <div id="output"></div>
+  <div id="cal-panel">
+    <div id="cal-header">
+      <div class="cal-nav" id="cal-prev">← PREV MO.</div>
+      <div id="cal-month-label">ABRIL 2026</div>
+      <div class="cal-nav" id="cal-next">NEXT MO. →</div>
+    </div>
+    <div id="cal-grid">
+      <div id="cal-weekdays">
+        <div class="cal-wday">SUN</div><div class="cal-wday">MON</div>
+        <div class="cal-wday">TUE</div><div class="cal-wday">WED</div>
+        <div class="cal-wday">THU</div><div class="cal-wday">FRI</div>
+        <div class="cal-wday">SAT</div>
+      </div>
+      <div id="cal-days"></div>
+    </div>
+    <div class="cal-hint">↑↓←→ navigate · ENTER view tasks · ESC or [CAL] close</div>
+  </div>
+  <div id="inputrow" style="position:relative;">
+    <div id="mv-popup"></div>
+    <span id="prompt-label">sys://task-1 >&nbsp;</span>
+    <div style="flex:1; position:relative; display:flex; align-items:center;">
+      <div id="cmd-highlight"><span class="tok-cmd"></span><span class="tok-rest"></span></div>
+      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false" placeholder="awaiting input..." style="width:100%;" />
+    </div>
+  </div>
+</div>
+
+
+<!-- ── WINDOWS EXPLORER OVERLAY ── -->
+<div id="win-explorer">
+  <div id="we-backdrop"></div>
+  <div id="we-window">
+
+    <!-- Titlebar -->
+    <div id="we-titlebar">
+      <div id="we-titlebar-left">
+        <svg id="we-folder-ico" viewBox="0 0 16 16" fill="none"><path d="M1 4.5C1 3.7 1.6 3.1 2.4 3.1L6 3.1L7.3 1.8L13.6 1.8C14.3 1.8 14.8 2.4 14.8 3L14.8 13C14.8 13.6 14.3 14.2 13.6 14.2L2.4 14.2C1.6 14.2 1 13.6 1 13Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+        <span id="we-title">FOLDER EXPLORER</span>
+      </div>
+      <div id="we-titlebar-right">
+        <div class="we-win-btn" id="we-new-folder-btn" title="New folder">
+          <svg viewBox="0 0 14 14" fill="none"><path d="M1 4C1 3.4 1.5 3 2 3L5.5 3L6.7 1.8L12 1.8C12.6 1.8 13 2.3 13 3L13 4Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><rect x="1" y="4" width="12" height="8.5" rx="0.5" stroke="currentColor" stroke-width="1"/><line x1="7" y1="6.5" x2="7" y2="10" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><line x1="5" y1="8.2" x2="9" y2="8.2" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+        </div>
+        <div class="we-win-btn we-close-btn" id="we-close-btn" title="Close">✕</div>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div id="we-toolbar">
+      <div id="we-path-bar">
+        <span id="we-path-text">This Computer › NEOLIST</span>
+      </div>
+      <div id="we-search-wrap">
+        <svg viewBox="0 0 12 12" fill="none" style="width:11px;height:11px;color:#2e3d28;flex-shrink:0"><circle cx="5" cy="5" r="3.5" stroke="currentColor" stroke-width="1.1"/><line x1="8" y1="8" x2="11" y2="11" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>
+        <input id="we-search" type="text" placeholder="search" autocomplete="off" spellcheck="false"/>
+      </div>
+    </div>
+
+    <!-- Body: nav tree + content pane -->
+    <div id="we-body">
+
+      <!-- Left nav tree -->
+      <div id="we-nav">
+        <div class="we-nav-hdr">THIS COMPUTER</div>
+        <div id="we-nav-tree"></div>
+        <div class="we-nav-hdr" style="margin-top:8px;">QUICK ACCESS</div>
+        <div class="we-nav-item" data-section="all" id="we-nav-all">
+          <svg viewBox="0 0 12 12" fill="none" style="width:11px;height:11px"><rect x="1" y="1" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="0.9"/><rect x="7" y="1" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="0.9"/><rect x="1" y="7" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="0.9"/><rect x="7" y="7" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="0.9"/></svg>
+          All tasks
+        </div>
+        <div class="we-nav-item" data-section="loose" id="we-nav-loose">
+          <svg viewBox="0 0 12 12" fill="none" style="width:11px;height:11px"><line x1="1" y1="3" x2="11" y2="3" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><line x1="1" y1="6" x2="8" y2="6" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><line x1="1" y1="9" x2="6" y2="9" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
+          Loose tasks
+        </div>
+        <div class="we-nav-hdr" style="margin-top:8px;">NOTES</div>
+        <div class="we-nav-item" data-section="notes" id="we-nav-notes">
+          <svg viewBox="0 0 12 12" fill="none" style="width:11px;height:11px"><rect x="1.5" y="1" width="9" height="10.5" rx="0.8" stroke="currentColor" stroke-width="1"/><line x1="3.5" y1="4" x2="8.5" y2="4" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/><line x1="3.5" y1="6.2" x2="8.5" y2="6.2" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/><line x1="3.5" y1="8.4" x2="6.5" y2="8.4" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/></svg>
+          Notes
+        </div>
+      </div>
+
+      <!-- Content pane -->
+      <div id="we-content">
+        <div id="we-content-toolbar">
+          <span id="we-content-title">FOLDERS</span>
+          <div id="we-view-btns">
+            <div class="we-view-btn active" id="we-view-grid" title="Grade">
+              <svg viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="1"/><rect x="7" y="1" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="1"/><rect x="1" y="7" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="1"/><rect x="7" y="7" width="4" height="4" rx="0.5" stroke="currentColor" stroke-width="1"/></svg>
+            </div>
+            <div class="we-view-btn" id="we-view-list" title="Lista">
+              <svg viewBox="0 0 12 12" fill="none"><line x1="4" y1="2.5" x2="11" y2="2.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><line x1="4" y1="6" x2="11" y2="6" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><line x1="4" y1="9.5" x2="11" y2="9.5" stroke="currentColor" stroke-width="1" stroke-linecap="round"/><circle cx="2" cy="2.5" r="0.8" fill="currentColor"/><circle cx="2" cy="6" r="0.8" fill="currentColor"/><circle cx="2" cy="9.5" r="0.8" fill="currentColor"/></svg>
+            </div>
+          </div>
+        </div>
+        <div id="we-items"></div>
+        <div id="we-empty-msg"></div>
+      </div>
+    </div>
+
+    <!-- Statusbar -->
+    <div id="we-statusbar">
+      <span id="we-status-left"></span>
+      <span id="we-status-right">NEOLIST v1.0</span>
+    </div>
+
+  </div>
+</div>
+</div><!-- #app -->
+
+<!-- Calendar task modal -->
+<div id="cal-task-modal">
+  <div id="cal-task-inner">
+    <div id="cal-task-bar">
+      <span id="cal-task-title">TASKS // DATE</span>
+      <span id="cal-task-close">[close / ESC]</span>
+    </div>
+    <div id="cal-task-body"></div>
+  </div>
+</div>
+
+<div id="img-modal">
+  <div id="img-modal-inner">
+    <div id="img-modal-bar">
+      <span id="img-modal-title">IMG // TASK</span>
+      <span id="img-modal-close">[close / ESC]</span>
+    </div>
+    <img id="img-modal-img" src="" alt="" />
+    <div id="img-modal-caption"></div>
+  </div>
+</div>
+<input type="file" id="file-upload" accept="image/*" />
+
+<!-- Modal de ajuda interativa -->
+<div id="help-modal">
+  <div id="help-modal-inner">
+    <div id="help-modal-bar">
+      <span id="help-modal-title">HELP // COMMAND</span>
+      <span id="help-modal-close-btn">[close / ESC]</span>
+    </div>
+    <div id="help-modal-body">
+      <div id="help-modal-cmd"></div>
+      <div id="help-modal-desc"></div>
+      <div id="help-modal-examples"></div>
+      <div id="help-modal-hint">↑ ↓ to navigate · ENTER to open · ESC to close</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal task description -->
+<div id="desc-modal">
+  <div id="desc-inner">
+    <div id="desc-bar">
+      <span id="desc-bar-title">TASK // INFO</span>
+      <div id="desc-bar-actions">
+        <span id="desc-edit-btn">[edit]</span>
+        <span id="desc-close">[close / ESC]</span>
+      </div>
+    </div>
+    <div id="desc-body">
+      <div id="desc-task-name"></div>
+      <div id="desc-meta-row"></div>
+      <div id="desc-sep"></div>
+      <div id="desc-label">DESCRIPTION</div>
+      <textarea id="desc-textarea" placeholder="add a description for this task..." spellcheck="false"></textarea>
+      <div id="desc-save-row">
+        <button id="desc-save-btn">[SAVE DESCRIPTION]</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit task modal -->
+<div id="edit-modal">
+  <div id="edit-inner">
+    <div id="edit-bar">
+      <span id="edit-bar-title">EDIT // TASK</span>
+      <span id="edit-close">[close / ESC]</span>
+    </div>
+    <div id="edit-body">
+      <div class="edit-field"><div class="edit-label">TASK</div><input class="edit-input" id="edit-text" type="text" autocomplete="off" spellcheck="false" /></div>
+      <div class="edit-field"><div class="edit-label">PRIORITY</div>
+        <select class="edit-select" id="edit-priority">
+          <option value="">— no priority —</option>
+          <option value="alta">!! ALTA</option>
+          <option value="media">~  MÉDIA</option>
+          <option value="baixa">   BAIXA</option>
+        </select>
+      </div>
+      <div class="edit-field"><div class="edit-label">CATEGORY / TAG</div><input class="edit-input" id="edit-tag" type="text" autocomplete="off" spellcheck="false" placeholder="e.g.: work, health, home" /></div>
+      <div class="edit-field"><div class="edit-label">DUE DATE</div><input class="edit-input" id="edit-due" type="text" autocomplete="off" spellcheck="false" placeholder="e.g.: 06/30" /></div>
+      <div class="edit-field"><div class="edit-label">FOLDER</div><select class="edit-select" id="edit-folder"></select></div>
+      <button id="edit-save">[SAVE CHANGES]</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notes modal -->
+<div id="notes-modal">
+  <div id="notes-wrap">
+    <div id="notes-bar">
+      <span>NOTES // BLOCO DE NOTES</span>
+      <span id="notes-close">[close / ESC]</span>
+    </div>
+    <div id="notes-body">
+      <div id="notes-list-pane">
+        <div id="notes-list-header">
+          <span>NOTES</span>
+          <span id="notes-new-btn" title="new note">+</span>
+        </div>
+        <div id="notes-list"></div>
+      </div>
+      <div id="notes-editor-pane">
+        <div id="notes-empty">select a note or create a new one</div>
+        <div id="notes-editor-inner" style="display:none; flex:1; flex-direction:column; overflow:hidden;">
+          <div id="notes-editor-header">
+            <input id="note-title-input" type="text" placeholder="note title..." autocomplete="off" spellcheck="false" />
+            <span id="notes-del-btn" title="delete nota">[delete]</span>
+          </div>
+          <textarea id="note-body-input" placeholder="write your note here..."></textarea>
+          <div id="notes-footer">
+            <span id="notes-hint">ctrl+s to save</span>
+            <button id="notes-save-btn">[SAVE]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const output = document.getElementById('output');
+  const input  = document.getElementById('cmd-input');
+  const promptLabel = document.getElementById('prompt-label');
+  let tasks = [], idCounter = 1, history = [], historyIdx = -1;
+  let folders = [], folderIdCounter = 1; // { id, name, parentId, expanded }
+
+  const PRIO_LABEL = { alta:'!! HIGH', media:'~  MED', baixa:'   LOW' };
+  const PRIO_CLS   = { alta:'alta', media:'media', baixa:'baixa' };
+
+  let configMode = null;
+  let configData = {};
+
+  function setPrompt(label, isConfig) {
+    promptLabel.textContent = label + '\u00a0';
+    promptLabel.className = isConfig ? 'config-mode' : '';
+  }
+  function resetPrompt() {
+    setPrompt('sys://task-1 >', false);
+    configMode = null;
+    configData = {};
+  }
+
+  async function printSeq(lines) {
+    for (let i = 0; i < lines.length; i++) {
+      await new Promise(res => setTimeout(res, i * 36));
+      const d = document.createElement('div');
+      d.className = 'line' + (lines[i][1] ? ' '+lines[i][1] : '');
+      d.textContent = lines[i][0];
+      output.appendChild(d);
+      output.scrollTop = output.scrollHeight;
+    }
+  }
+  function print(text, cls) {
+    const d = document.createElement('div');
+    d.className = 'line' + (cls ? ' '+cls : '');
+    d.textContent = text;
+    output.appendChild(d);
+    output.scrollTop = output.scrollHeight;
+  }
+
+  function taskLabel(t) {
+    const prio  = t.priority ? ' ['+PRIO_LABEL[t.priority]+']' : '';
+    const tag   = t.tag  ? ' #'+t.tag : '';
+    const prazo = t.due  ? ' (due '+t.due+')' : '';
+    const img   = t.image ? ' [IMG]' : '';
+    return t.text + prio + tag + prazo + img;
+  }
+  function taskCls(t) {
+    if (t.done) return 'done';
+    return PRIO_CLS[t.priority] || 'bright';
+  }
+
+  function parseAddArgs(args) {
+    let text = [], priority = null, tag = null, due = null, image = null, description = null;
+    // join args back to extract quoted description first
+    const raw = args.join(' ');
+    const quoteMatch = raw.match(/["']([^"']+)["']/);
+    let cleanRaw = raw;
+    if (quoteMatch) {
+      description = quoteMatch[1];
+      cleanRaw = raw.replace(quoteMatch[0], '').trim();
+    }
+    const cleanArgs = cleanRaw.match(/\S+/g) || [];
+    for (let i = 0; i < cleanArgs.length; i++) {
+      if (cleanArgs[i] === '-p' && cleanArgs[i+1]) { priority = cleanArgs[++i].toLowerCase(); }
+      else if (cleanArgs[i] === '-t' && cleanArgs[i+1]) { tag = cleanArgs[++i].toLowerCase(); }
+      else if (cleanArgs[i] === '-d' && cleanArgs[i+1]) { due = cleanArgs[++i]; }
+      else if (cleanArgs[i] === '-i' && cleanArgs[i+1]) { image = cleanArgs[++i]; }
+      else { text.push(cleanArgs[i]); }
+    }
+    return { text: text.join(' ').trim(), priority, tag, due, image, description };
+  }
+
+  function finalizeTask(data) {
+    if (data.priority && !['alta','media','baixa'].includes(data.priority)) {
+      print('  ERROR: invalid priority. use: high, med or low', 'err'); return;
+    }
+    const task = { id: idCounter++, text: data.text, done: false,
+      priority: data.priority || null, tag: data.tag || null, due: data.due || null,
+      image: data.image || null, folderId: data.folderId || null,
+      description: data.description || null };
+    tasks.push(task);
+    const lines = [['',''], ['  [+] task #'+task.id+' added!','info']];
+    if (task.priority) lines.push(['  priority: '+PRIO_LABEL[task.priority], PRIO_CLS[task.priority]]);
+    if (task.tag)      lines.push(['  category:  #'+task.tag,'muted']);
+    if (task.due)      lines.push(['  due:       '+task.due,'warn']);
+    if (task.image)    lines.push(['  image:     [IMG] attached','sys']);
+    if (task.description) lines.push(['  description:  "'+task.description+'"','warn']);
+    if (task.folderId) { const f = folders.find(f=>f.id===task.folderId); if(f) lines.push(['  folder:    '+f.name,'muted']); }
+    lines.push(['  > '+task.text,'bright']);
+    lines.push(['','']);
+    printSeq(lines);
+    renderSidebar();
+  }
+
+  function showConfigMenu() {
+    printSeq([
+      ['',''],
+      ['  ┌──────────────────────────────────────────┐','muted'],
+      ['  │  CONFIG — NOVA TASK                    │','head'],
+      ['  ├──────────────────────────────────────────┤','muted'],
+      ['  │  [1]  simple task                     │','bright'],
+      ['  │  [2]  with priority                     │','bright'],
+      ['  │  [3]  with category / tag                │','bright'],
+      ['  │  [4]  with due date                          │','bright'],
+      ['  │  [5]  with image                         │','bright'],
+      ['  │  [6]  complete (everything)              │','bright'],
+      ['  │  [0]  cancel                           │','muted'],
+      ['  └──────────────────────────────────────────┘','muted'],
+      ['',''],
+      ['  choose an option:','info'],
+      ['',''],
+    ]);
+    configMode = 'menu';
+    setPrompt('config >', true);
+  }
+
+  function handleConfig(val) {
+    const v = val.trim();
+
+    if (configMode === 'menu') {
+      print('  config > ' + v, 'muted');
+      if (v === '0') {
+        print(''); print('  cancelled.', 'sys'); print('');
+        resetPrompt(); return;
+      }
+      if (!['1','2','3','4','5','6'].includes(v)) {
+        print('  invalid option. choose between 0 and 6.', 'err'); return;
+      }
+      configData.option = v;
+      configMode = 'ask_text';
+      print(''); print("  what's the task?", 'info'); print('');
+      setPrompt('task >', true); return;
+    }
+
+    if (configMode === 'ask_text') {
+      print('  task > ' + v, 'muted');
+      if (!v) { print('  write something.', 'err'); return; }
+      configData.text = v;
+      const opt = configData.option;
+      if (opt === '1') { finalizeTask(configData); resetPrompt(); return; }
+      if (opt === '2') { askPriority(); return; }
+      if (opt === '3') { askTag(); return; }
+      if (opt === '4') { askDue(); return; }
+      if (opt === '5') { askImage(); return; }
+      if (opt === '6') { askPriority(); return; }
+      return;
+    }
+
+    if (configMode === 'ask_priority') {
+      print('  priority > ' + v, 'muted');
+      const p = v.toLowerCase();
+      if (p && !['alta','media','baixa'].includes(p)) {
+        print('  type: high, med or low.', 'err'); return;
+      }
+      configData.priority = p || null;
+      if (configData.option === '6') { askTag(); return; }
+      finalizeTask(configData); resetPrompt(); return;
+    }
+
+    if (configMode === 'ask_tag') {
+      print('  category > ' + v, 'muted');
+      configData.tag = v.toLowerCase() || null;
+      if (configData.option === '6') { askDue(); return; }
+      finalizeTask(configData); resetPrompt(); return;
+    }
+
+    if (configMode === 'ask_due') {
+      print('  due > ' + v, 'muted');
+      configData.due = v || null;
+      if (configData.option === '6') { askImage(); return; }
+      finalizeTask(configData); resetPrompt(); return;
+    }
+
+    if (configMode === 'ask_image_method') {
+      print('  img > ' + v, 'muted');
+      if (v === '0' || v === '') {
+        // skip image
+        finalizeTask(configData); resetPrompt(); return;
+      }
+      if (v === '1') {
+        // upload — open picker, finalize task after
+        const fu = document.getElementById('file-upload');
+        fu.onchange = function() {
+          const file = fu.files[0];
+          if (!file) {
+            print('  no file selected. task created without image.', 'warn');
+            finalizeTask(configData); resetPrompt(); fu.value=''; return;
+          }
+          const reader = new FileReader();
+          reader.onload = function(e) {
+            configData.image = e.target.result;
+            finalizeTask(configData); resetPrompt(); fu.value='';
+          };
+          reader.readAsDataURL(file);
+        };
+        fu.click();
+        resetPrompt(); return;
+      }
+      if (v === '2') {
+        configMode = 'ask_image_url';
+        print(''); print('  paste the image URL:', 'info'); print('');
+        setPrompt('url >', true); return;
+      }
+      print('  invalid option.', 'err'); return;
+    }
+
+    if (configMode === 'ask_image_url') {
+      print('  url > ' + v, 'muted');
+      configData.image = v || null;
+      finalizeTask(configData); resetPrompt(); return;
+    }
+
+    if (configMode === 'addimg_method') {
+      print('  img > ' + v, 'muted');
+      if (v === '0') { print(''); print('  cancelled.', 'sys'); print(''); resetPrompt(); return; }
+      if (v === '1') {
+        resetPrompt();
+        print(''); print('  opening file picker...', 'sys'); print('');
+        const fu = document.getElementById('file-upload');
+        fu.onchange = function() {
+          const file = fu.files[0];
+          if (!file) { print('  no file selected.', 'warn'); return; }
+          const reader = new FileReader();
+          reader.onload = function(e) {
+            const task = tasks.find(t => t.id === configData.targetId);
+            if (task) {
+              task.image = e.target.result;
+              printSeq([['',''],['  [IMG] image attached to task #'+task.id+'!','info'],['  > '+task.text,'bright'],['','']]);
+            }
+            fu.value = '';
+          };
+          reader.readAsDataURL(file);
+        };
+        fu.click();
+        return;
+      }
+      if (v === '2') {
+        configMode = 'addimg_url';
+        print(''); print('  paste the image URL:', 'info'); print('');
+        setPrompt('url >', true); return;
+      }
+      print('  invalid option.', 'err'); return;
+    }
+
+    if (configMode === 'addimg_url') {
+      print('  url > ' + v, 'muted');
+      if (!v) { print('  paste a valid URL.', 'err'); return; }
+      const task = tasks.find(t => t.id === configData.targetId);
+      if (task) {
+        task.image = v;
+        printSeq([['',''],['  [IMG] image attached to task #'+task.id+'!','info'],['  > '+task.text,'bright'],['','']]);
+      }
+      resetPrompt(); return;
+    }
+  }
+
+  function askPriority() {
+    print(''); printSeq([["  what's the priority?",'info'],['  high  /  med  /  low  (enter to skip)','sys'],['','']]);
+    configMode = 'ask_priority'; setPrompt('priority >', true);
+  }
+  function askTag() {
+    print(''); printSeq([['  what category? e.g.: work, home, health','info'],['  (enter to skip)','sys'],['','']]);
+    configMode = 'ask_tag'; setPrompt('category >', true);
+  }
+  function askDue() {
+    print(''); printSeq([['  what is the due date? e.g.: 06/30','info'],['  (enter to skip)','sys'],['','']]);
+    configMode = 'ask_due'; setPrompt('due >', true);
+  }
+  function askImage() {
+    printSeq([
+      ['',''],
+      ['  attach an image?','info'],
+      ['  [1]  upload from computer','bright'],
+      ['  [2]  paste a URL','bright'],
+      ['  [0]  skip','muted'],
+      ['',''],
+    ]);
+    configMode = 'ask_image_method'; setPrompt('img >', true);
+  }
+
+  // ── Dados de ajuda interativa ────────────────────────────
+  const HELP_ITEMS = [
+    {
+      cmd: 'add <task>',
+      desc: "Adds a new task to the list quickly. It's the most used command — just type add followed by what you need to do.",
+      examples: [
+        'add buy bread',
+        'add call the dentist',
+        'add study javascript',
+      ]
+    },
+    {
+      cmd: 'add <task> -p high',
+      desc: "Adds a task with priority. Use -p followed by high, med or low. High priority tasks appear in red on the list.",
+      examples: [
+        'add pay rent -p high',
+        'add organize drawer -p low',
+        'add send report -p med',
+      ]
+    },
+    {
+      cmd: 'add <task> -t category',
+      desc: "Adds a task with a category (tag). Useful for grouping tasks by life area or project. Use -t followed by the category name.",
+      examples: [
+        'add gym -t health',
+        'add client meeting -t work',
+        'add change lightbulb -t home',
+      ]
+    },
+    {
+      cmd: 'add <task> -d date',
+      desc: "Adds a task with a due date. Use -d followed by the date. Appears highlighted on the list as a reminder.",
+      examples: [
+        'add deliver project -d 06/30',
+        'add renew license -d 07/15',
+        'add pay credit card -d 04/10',
+      ]
+    },
+    {
+      cmd: 'add <task> -i upload',
+      desc: "Adds a task with an image from your computer. Using -i upload opens the file picker for you to choose the photo.",
+      examples: [
+        'add buy this part -i upload',
+        'add paint this color -i upload',
+      ]
+    },
+    {
+      cmd: 'add <task> -i <url>',
+      desc: "Adds a task with an image via URL. Paste the direct address of an internet image after -i.",
+      examples: [
+        'add visual reference -i https://site.com/photo.jpg',
+      ]
+    },
+    {
+      cmd: 'config',
+      desc: "Opens a step-by-step guided menu to create a task. Ideal for those who prefer being guided instead of remembering commands. You choose what to include.",
+      examples: [
+        'config',
+      ]
+    },
+    {
+      cmd: 'list',
+      desc: 'Shows all your tasks organized into "to do" and "done". Tasks with images show a clickable thumbnail.',
+      examples: [
+        'list',
+        'list -p alta',
+        'list -t trabalho',
+      ]
+    },
+    {
+      cmd: 'search <palavra>',
+      desc: "Searches tasks by name or category. Great when the list is large and you want to find something specific quickly.",
+      examples: [
+        'search meeting',
+        'search health',
+        'search dentist',
+      ]
+    },
+    {
+      cmd: 'img <id>',
+      desc: "Opens the image attached to a task in a window. The id is the number that appears in brackets on the list.",
+      examples: [
+        'img 3',
+        'img 1',
+      ]
+    },
+    {
+      cmd: 'addimg <id>',
+      desc: 'Adiciona ou troca a imagem de uma tarefa que já existe. Pergunta se você quer fazer upload ou paste a URL.',
+      examples: [
+        'addimg 2',
+        'addimg 5',
+      ]
+    },
+    {
+      cmd: 'done <id>',
+      desc: 'Marks a task as completed. It moves to the "done" section on the list, with the text struck through.',
+      examples: [
+        'done 1',
+        'done 4',
+      ]
+    },
+    {
+      cmd: 'undone <id>',
+      desc: 'Undoes "done" — moves the task back to the pending list. Useful when you marked it by mistake.',
+      examples: [
+        'undone 2',
+      ]
+    },
+    {
+      cmd: 'remove <id>',
+      desc: "Permanently deletes a task by id. Cannot be undone.",
+      examples: [
+        'remove 3',
+      ]
+    },
+    {
+      cmd: 'clear',
+      desc: "Removes only tasks that have been marked as done. Pending ones remain.",
+      examples: [
+        'clear',
+      ]
+    },
+    {
+      cmd: 'reset',
+      desc: "Deletes everything — all tasks, done or not. The list starts from scratch.",
+      examples: [
+        'reset',
+      ]
+    },
+    {
+      cmd: 'cls',
+      desc: "Clears the terminal screen, removing all visible history. Tasks remain saved.",
+      examples: [
+        'cls',
+      ]
+    },
+    {
+      cmd: 'cal',
+      desc: "Opens the calendar — you can see all months and days with tasks highlighted. Navigate with ↑↓←→ and press Enter on a day to see tasks. Also accessible via the side menu button.",
+      examples: [ 'cal' ]
+    },
+    {
+      cmd: 'mkdir <nome>',
+      desc: 'Creates a new root folder in the side menu. You can create subfolders by clicking "+" next to the folder in the menu. Folders help organize tasks by project or area.',
+      examples: [ 'mkdir work', 'mkdir studies', 'mkdir home' ]
+    },
+    {
+      cmd: 'rmdir <nome>',
+      desc: "Removes a folder by name. Tasks inside it move back to the loose list. Subfolders are also removed.",
+      examples: [ 'rmdir work', 'rmdir home' ]
+    },
+    {
+      cmd: 'lsdir',
+      desc: "Lists all created folders, with the number of tasks in each. Useful for an overview of your organization.",
+      examples: [ 'lsdir' ]
+    },
+    {
+      cmd: 'mv <id> <folder>',
+      desc: 'Moves a task into a folder. Use the task number and the folder name. To remove da pasta, use mv <id> - (com um traço).',
+      examples: [ 'mv 2 trabalho', 'mv 5 estudos', 'mv 3 -' ]
+    },
+    {
+      cmd: 'edit <id>',
+      desc: "Opens the editor for an existing task. You can change the text, priority, category, due date and folder. You can also edit by clicking the task in the side menu.",
+      examples: [ 'edit 1', 'edit 4' ]
+    },
+  ];
+
+  let helpNavActive = false;
+  let helpNavIdx    = 0;
+  let helpNavItems  = [];
+
+  const helpModal      = document.getElementById('help-modal');
+  const helpModalCmd   = document.getElementById('help-modal-cmd');
+  const helpModalDesc  = document.getElementById('help-modal-desc');
+  const helpModalExs   = document.getElementById('help-modal-examples');
+  const helpModalTitle = document.getElementById('help-modal-title');
+
+  function openHelpModal(item) {
+    helpModalTitle.textContent = 'HELP // ' + item.cmd.split(' ')[0].toUpperCase();
+    helpModalCmd.textContent   = '> ' + item.cmd;
+    helpModalDesc.textContent  = item.desc;
+    helpModalExs.innerHTML     = '';
+    const lbl = document.createElement('div');
+    lbl.className = 'ex-label'; lbl.textContent = 'EXEMPLOS:';
+    helpModalExs.appendChild(lbl);
+    item.examples.forEach(ex => {
+      const d = document.createElement('div');
+      d.className = 'ex-line'; d.textContent = '  ' + ex;
+      helpModalExs.appendChild(d);
+    });
+    helpModal.classList.add('open');
+  }
+  function closeHelpModal() {
+    helpModal.classList.remove('open');
+    input.focus();
+  }
+  document.getElementById('help-modal-close-btn').addEventListener('click', closeHelpModal);
+  helpModal.addEventListener('click', e => { if (e.target === helpModal) closeHelpModal(); });
+
+  function helpNavSelect(idx) {
+    helpNavItems.forEach((el, i) => el.classList.toggle('selected', i === idx));
+    helpNavItems[idx] && helpNavItems[idx].scrollIntoView({ block: 'nearest' });
+  }
+  // ─────────────────────────────────────────────────────────
+
+  // ── Description modal ──────────────────────────────────
+  const descModal    = document.getElementById('desc-modal');
+  const descBarTitle = document.getElementById('desc-bar-title');
+  const descTaskName = document.getElementById('desc-task-name');
+  const descMetaRow  = document.getElementById('desc-meta-row');
+  const descTextarea = document.getElementById('desc-textarea');
+  let descTask = null;
+
+  function openDescModal(task) {
+    descTask = task;
+    descBarTitle.textContent = 'TASK // #' + task.id;
+    descTaskName.textContent = '> ' + task.text;
+
+    // meta row
+    descMetaRow.innerHTML = '';
+    if (task.priority) {
+      const sp = document.createElement('span');
+      sp.className = task.priority;
+      sp.textContent = '[' + PRIO_LABEL[task.priority] + ']';
+      descMetaRow.appendChild(sp);
+    }
+    if (task.tag) {
+      const sp = document.createElement('span');
+      sp.textContent = '#' + task.tag;
+      descMetaRow.appendChild(sp);
+    }
+    if (task.due) {
+      const sp = document.createElement('span');
+      sp.textContent = '📅 due ' + task.due;
+      descMetaRow.appendChild(sp);
+    }
+    if (task.done) {
+      const sp = document.createElement('span');
+      sp.style.color = '#2e4228';
+      sp.textContent = '✓ CONCLUÍDA';
+      descMetaRow.appendChild(sp);
+    }
+
+    descTextarea.value = task.description || '';
+    descModal.classList.add('open');
+    setTimeout(() => descTextarea.focus(), 50);
+  }
+
+  function closeDescModal() {
+    descModal.classList.remove('open');
+    descTask = null;
+    input.focus();
+  }
+
+  function saveDesc() {
+    if (!descTask) return;
+    descTask.description = descTextarea.value.trim();
+    printSeq([['',''],['  [✎] description of task #'+descTask.id+' saved!','sys'],['','']]);
+    closeDescModal();
+  }
+
+  document.getElementById('desc-close').addEventListener('click', closeDescModal);
+  document.getElementById('desc-save-btn').addEventListener('click', saveDesc);
+  document.getElementById('desc-edit-btn').addEventListener('click', () => {
+    const t = descTask;
+    closeDescModal();
+    openEditModal(t);
+  });
+  descModal.addEventListener('click', e => { if (e.target === descModal) closeDescModal(); });
+  // ─────────────────────────────────────────────────────────
+  const modal      = document.getElementById('img-modal');
+  const modalImg   = document.getElementById('img-modal-img');
+  const modalTitle = document.getElementById('img-modal-title');
+  const modalCap   = document.getElementById('img-modal-caption');
+
+  function openModal(task) {
+    modalImg.src = task.image;
+    modalTitle.textContent = 'IMG // TASK #' + task.id;
+    modalCap.textContent   = task.text;
+    modal.classList.add('open');
+  }
+  function closeModal() {
+    modal.classList.remove('open');
+    modalImg.src = '';
+    input.focus();
+  }
+  document.getElementById('img-modal-close').addEventListener('click', closeModal);
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  // ─────────────────────────────────────────────────────────
+
+  // ── Windows Explorer ─────────────────────────────────────
+  const weExplorer   = document.getElementById('win-explorer');
+  const weItems      = document.getElementById('we-items');
+  const weNavTree    = document.getElementById('we-nav-tree');
+  const weSearch     = document.getElementById('we-search');
+  const weStatusL    = document.getElementById('we-status-left');
+  const weContentTtl = document.getElementById('we-content-title');
+  const wePathText   = document.getElementById('we-path-text');
+  const weEmptyMsg   = document.getElementById('we-empty-msg');
+
+  let weOpen        = false;
+  let weViewMode    = 'grid';   // 'grid' | 'list'
+  let weSection     = 'folders'; // 'folders' | 'folder:<id>' | 'all' | 'loose'
+  let weSelFolder   = null;
+
+  function openExplorer() {
+    weExplorer.classList.add('open');
+    document.getElementById('explorer-btn').classList.add('active');
+    weOpen = true;
+    renderExplorer();
+    setTimeout(() => weSearch.focus(), 200);
+  }
+  function closeExplorer() {
+    weExplorer.classList.remove('open');
+    document.getElementById('explorer-btn').classList.remove('active');
+    weOpen = false;
+    input.focus();
+  }
+  function toggleExplorer() { weOpen ? closeExplorer() : openExplorer(); }
+
+  function renderExplorer() {
+    if (!weOpen) return;
+    renderWeNav();
+    renderWeContent();
+  }
+
+  function renderWeNav() {
+    weNavTree.innerHTML = '';
+    folders.filter(f => f.parentId === null).forEach(f => renderWeNavFolder(f, 0));
+    // update active states
+    document.querySelectorAll('.we-nav-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.section === weSection);
+    });
+  }
+
+  function renderWeNavFolder(folder, depth) {
+    const children = folders.filter(f => f.parentId === folder.id);
+    const el = document.createElement('div');
+    el.className = 'we-nav-folder' + (weSection === 'folder:'+folder.id ? ' active' : '');
+    el.dataset.fid = folder.id;
+    const indent = document.createElement('span');
+    indent.className = 'we-nav-indent';
+    indent.style.width = (depth * 10 + 4) + 'px';
+    el.appendChild(indent);
+    const arrowSp = document.createElement('span');
+    arrowSp.style.cssText = 'font-size:7px;color:#2e3d28;width:10px;flex-shrink:0;transition:transform 0.12s;display:inline-block;';
+    arrowSp.textContent = (children.length) ? '▶' : '';
+    if (folder.expanded && children.length) arrowSp.style.transform = 'rotate(90deg)';
+    el.appendChild(arrowSp);
+    const ico = document.createElement('span');
+    ico.className = 'we-nav-folder-ico';
+    ico.innerHTML = '<svg viewBox="0 0 12 12" fill="none"><path d="M0.8 3.5C0.8 3 1.2 2.7 1.7 2.7L4.3 2.7L5.2 1.8L10.3 1.8C10.8 1.8 11.2 2.2 11.2 2.7L11.2 9.5C11.2 10 10.8 10.5 10.3 10.5L1.7 10.5C1.2 10.5 0.8 10 0.8 9.5Z" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round"/></svg>';
+    el.appendChild(ico);
+    const lbl = document.createElement('span');
+    lbl.textContent = folder.name;
+    el.appendChild(lbl);
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target === arrowSp) { folder.expanded = !folder.expanded; renderExplorer(); return; }
+      weSection = 'folder:' + folder.id;
+      weSelFolder = folder.id;
+      renderExplorer();
+    });
+    el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+    el.addEventListener('drop', e => {
+      e.preventDefault(); el.classList.remove('drag-over');
+      const tid = parseInt(e.dataTransfer.getData('text/task-id'));
+      if (!isNaN(tid)) { const t = tasks.find(x => x.id === tid); if(t){ t.folderId = folder.id; renderExplorer(); } }
+    });
+    weNavTree.appendChild(el);
+    if (folder.expanded && children.length) {
+      children.forEach(c => renderWeNavFolder(c, depth + 1));
+    }
+  }
+
+  function renderWeContent() {
+    const q = weSearch.value.toLowerCase().trim();
+    weItems.innerHTML = '';
+    weItems.className = weViewMode === 'grid' ? 'grid-view' : 'list-view';
+
+    let items = [];
+    let titleStr = 'FOLDERS';
+
+    if (weSection === 'folders') {
+      // Show all root folders as cards
+      titleStr = 'FOLDERS';
+      wePathText.textContent = 'NEOLIST';
+      const rootFolders = folders.filter(f => f.parentId === null && (!q || f.name.toLowerCase().includes(q)));
+      rootFolders.forEach(f => {
+        const card = makeWeFolderItem(f);
+        weItems.appendChild(card);
+      });
+      if (!rootFolders.length) weEmptyMsg.textContent = q ? '[ no results ]' : '[ no folders — use mkdir ou ⊕ ]';
+      else weEmptyMsg.textContent = '';
+
+    } else if (weSection.startsWith('folder:')) {
+      const fid = parseInt(weSection.split(':')[1]);
+      const folder = folders.find(f => f.id === fid);
+      if (!folder) { weSection = 'folders'; renderWeContent(); return; }
+      titleStr = folder.name.toUpperCase();
+      wePathText.textContent = 'NEOLIST › ' + folder.name;
+
+      // Subfolders
+      const subs = folders.filter(f => f.parentId === fid && (!q || f.name.toLowerCase().includes(q)));
+      subs.forEach(f => weItems.appendChild(makeWeFolderItem(f)));
+
+      // Tasks in folder
+      const ftasks = tasks.filter(t => t.folderId === fid && (!q || t.text.toLowerCase().includes(q) || (t.tag && t.tag.includes(q))));
+      ftasks.forEach(t => weItems.appendChild(makeWeTaskRow(t)));
+
+      if (!subs.length && !ftasks.length) weEmptyMsg.textContent = q ? '[ no results ]' : '[ empty folder ]';
+      else weEmptyMsg.textContent = '';
+
+    } else if (weSection === 'all') {
+      titleStr = 'TODAS AS TASKS';
+      wePathText.textContent = 'NEOLIST › All tasks';
+      const all = tasks.filter(t => !q || t.text.toLowerCase().includes(q) || (t.tag && t.tag.includes(q)));
+      all.forEach(t => weItems.appendChild(makeWeTaskRow(t)));
+      if (!all.length) weEmptyMsg.textContent = '[ no tasks ]';
+      else weEmptyMsg.textContent = '';
+
+    } else if (weSection === 'loose') {
+      titleStr = 'TASKS SOLTAS';
+      wePathText.textContent = 'NEOLIST › Loose tasks';
+      const loose = tasks.filter(t => !t.folderId && (!q || t.text.toLowerCase().includes(q)));
+      loose.forEach(t => weItems.appendChild(makeWeTaskRow(t)));
+      if (!loose.length) weEmptyMsg.textContent = '[ no loose tasks ]';
+      else weEmptyMsg.textContent = '';
+    } else if (weSection === 'notes') {
+      titleStr = 'NOTES';
+      wePathText.textContent = 'NEOLIST › Notes';
+      const filteredNotes = notes.filter(n => !q || n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q));
+      filteredNotes.slice().reverse().forEach(n => weItems.appendChild(makeWeNoteRow(n)));
+      if (!filteredNotes.length) weEmptyMsg.textContent = q ? '[ no notes found ]' : '[ no notes — use: note new ]';
+      else weEmptyMsg.textContent = '';
+    }
+
+    weContentTtl.textContent = titleStr;
+    const total = tasks.length;
+    const inFolders = tasks.filter(t => t.folderId).length;
+    if (weSection === 'notes') {
+      weStatusL.textContent = notes.length + ' note(s)';
+    } else {
+      weStatusL.textContent = folders.length + ' folder(s)  ·  ' + total + ' task(s)  ·  ' + inFolders + ' allocated';
+    }
+
+    // Update nav active state
+    document.querySelectorAll('.we-nav-folder').forEach(el => {
+      el.classList.toggle('active', 'folder:'+el.dataset.fid === weSection);
+    });
+    document.querySelectorAll('.we-nav-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.section === weSection);
+    });
+  }
+
+  function makeWeFolderItem(folder) {
+    const taskCount = tasks.filter(t => t.folderId === folder.id).length;
+    const subCount  = folders.filter(f => f.parentId === folder.id).length;
+
+    if (weViewMode === 'grid') {
+      const card = document.createElement('div');
+      card.className = 'we-folder-card';
+      card.draggable = true;
+      card.innerHTML = `
+        <div class="we-folder-card-acts">
+          <span class="we-card-act" data-action="rename" title="Rename">~</span>
+          <span class="we-card-act del" data-action="delete" title="Delete">✕</span>
+        </div>
+        <div class="we-folder-card-count">${taskCount > 0 ? taskCount : ''}</div>
+        <div class="we-folder-card-ico">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 11C2 9.3 3.3 8 5 8L13 8L16 5L31 5C32.7 5 34 6.3 34 8L34 29C34 30.7 32.7 32 31 32L5 32C3.3 32 2 30.7 2 29Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            ${subCount > 0 ? '<line x1="8" y1="20" x2="28" y2="20" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 2"/>' : ''}
+          </svg>
+        </div>
+        <div class="we-folder-card-name" data-name>${folder.name}</div>`;
+
+      card.querySelector('[data-action="rename"]').addEventListener('click', e => {
+        e.stopPropagation();
+        const nameEl = card.querySelector('[data-name]');
+        startWeRename(folder, nameEl, card);
+      });
+      card.querySelector('[data-action="delete"]').addEventListener('click', e => {
+        e.stopPropagation(); deleteFolder(folder.id);
+      });
+      card.addEventListener('click', () => {
+        weSection = 'folder:' + folder.id;
+        weSelFolder = folder.id;
+        renderExplorer();
+      });
+      card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag-over'); });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', e => {
+        e.preventDefault(); card.classList.remove('drag-over');
+        const tid = parseInt(e.dataTransfer.getData('text/task-id'));
+        if (!isNaN(tid)) { const t = tasks.find(x => x.id === tid); if(t){ t.folderId = folder.id; renderExplorer(); } }
+      });
+      return card;
+
+    } else {
+      const row = document.createElement('div');
+      row.className = 'we-folder-row';
+      row.innerHTML = `
+        <span class="we-folder-row-ico"><svg viewBox="0 0 16 16" fill="none"><path d="M1 5C1 4.2 1.6 3.7 2.3 3.7L6 3.7L7.3 2.5L13.7 2.5C14.4 2.5 15 3 15 3.7L15 12.5C15 13.2 14.4 13.8 13.7 13.8L2.3 13.8C1.6 13.8 1 13.2 1 12.5Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></span>
+        <span class="we-folder-row-name" data-name>${folder.name}</span>
+        <span class="we-folder-row-meta">${taskCount} item(s)</span>
+        <span class="we-row-acts">
+          <span class="we-row-act" data-action="rename">~</span>
+          <span class="we-row-act del" data-action="delete">✕</span>
+        </span>`;
+      row.querySelector('[data-action="rename"]').addEventListener('click', e => {
+        e.stopPropagation();
+        const nameEl = row.querySelector('[data-name]');
+        startWeRename(folder, nameEl, row);
+      });
+      row.querySelector('[data-action="delete"]').addEventListener('click', e => {
+        e.stopPropagation(); deleteFolder(folder.id);
+      });
+      row.addEventListener('click', () => {
+        weSection = 'folder:' + folder.id;
+        weSelFolder = folder.id;
+        renderExplorer();
+      });
+      row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('drag-over'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', e => {
+        e.preventDefault(); row.classList.remove('drag-over');
+        const tid = parseInt(e.dataTransfer.getData('text/task-id'));
+        if (!isNaN(tid)) { const t = tasks.find(x => x.id === tid); if(t){ t.folderId = folder.id; renderExplorer(); } }
+      });
+      return row;
+    }
+  }
+
+  function makeWeTaskRow(task) {
+    const row = document.createElement('div');
+    row.className = 'we-task-row' + (task.done ? ' done-t' : '');
+    row.draggable = true;
+    row.addEventListener('dragstart', e => e.dataTransfer.setData('text/task-id', String(task.id)));
+    const dot = document.createElement('span');
+    dot.className = 'we-task-dot' + (task.priority ? ' '+task.priority : '');
+    const name = document.createElement('span');
+    name.className = 'we-task-name';
+    name.textContent = '['+task.id+'] ' + task.text;
+    const meta = document.createElement('span');
+    meta.className = 'we-task-meta';
+    meta.textContent = (task.due ? '📅'+task.due+' ' : '') + (task.tag ? '#'+task.tag : '');
+    const mv = document.createElement('span');
+    mv.className = 'we-task-mv'; mv.textContent = '↪'; mv.title = 'move';
+    mv.addEventListener('click', e => { e.stopPropagation(); openMoveModal(task); });
+    row.appendChild(dot); row.appendChild(name); row.appendChild(meta); row.appendChild(mv);
+    row.addEventListener('click', () => openDescModal(task));
+    return row;
+  }
+
+  function makeWeNoteRow(note) {
+    const row = document.createElement('div');
+    row.className = 'we-task-row';
+    row.style.cursor = 'pointer';
+
+    const icon = document.createElement('span');
+    icon.style.cssText = 'font-size:11px;color:#3d5234;flex-shrink:0;';
+    icon.textContent = '📄';
+
+    const name = document.createElement('span');
+    name.className = 'we-task-name';
+    name.textContent = note.title || '(no title)';
+
+    const preview = document.createElement('span');
+    preview.className = 'we-task-meta';
+    const previewText = note.body.replace(/\n/g,' ').slice(0, 40);
+    preview.textContent = previewText + (note.body.length > 40 ? '…' : '');
+
+    const date = document.createElement('span');
+    date.className = 'we-task-meta';
+    date.style.marginLeft = 'auto';
+    date.textContent = fmtNoteDate(note.updatedAt);
+
+    const openBtn = document.createElement('span');
+    openBtn.className = 'we-task-mv';
+    openBtn.textContent = '✎';
+    openBtn.title = 'open note';
+
+    row.appendChild(icon);
+    row.appendChild(name);
+    row.appendChild(preview);
+    row.appendChild(date);
+    row.appendChild(openBtn);
+
+    row.addEventListener('click', () => {
+      closeExplorer();
+      openNotesModal(false);
+      setTimeout(() => selectNote(note.id), 80);
+    });
+    return row;
+  }
+
+  function startWeRename(folder, nameEl, container) {
+    const inp = document.createElement('input');
+    inp.className = 'we-rename-inp';
+    inp.value = folder.name;
+    nameEl.replaceWith(inp);
+    inp.focus(); inp.select();
+    const done = () => { if (inp.value.trim()) folder.name = inp.value.trim(); renderExplorer(); };
+    inp.addEventListener('blur', done);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); done(); }
+      if (e.key === 'Escape') renderExplorer();
+      e.stopPropagation();
+    });
+  }
+
+  // Keyboard shortcut: backspace to go up in explorer
+  function weGoUp() {
+    if (weSection.startsWith('folder:')) {
+      const fid = parseInt(weSection.split(':')[1]);
+      const folder = folders.find(f => f.id === fid);
+      if (folder && folder.parentId !== null) {
+        weSection = 'folder:' + folder.parentId;
+      } else {
+        weSection = 'folders';
+      }
+      renderExplorer();
+    }
+  }
+
+  // Wire buttons
+  document.getElementById('explorer-btn').addEventListener('click', toggleExplorer);
+  document.getElementById('we-close-btn').addEventListener('click', closeExplorer);
+  document.getElementById('we-backdrop').addEventListener('click', closeExplorer);
+  document.getElementById('we-new-folder-btn').addEventListener('click', () => {
+    const parentId = weSection.startsWith('folder:') ? parseInt(weSection.split(':')[1]) : null;
+    createFolder(parentId);
+  });
+  document.getElementById('we-nav-all').addEventListener('click', () => { weSection = 'all'; renderExplorer(); });
+  document.getElementById('we-nav-loose').addEventListener('click', () => { weSection = 'loose'; renderExplorer(); });
+  document.getElementById('we-nav-notes').addEventListener('click', () => { weSection = 'notes'; renderExplorer(); });
+  document.getElementById('we-view-grid').addEventListener('click', () => {
+    weViewMode = 'grid';
+    document.getElementById('we-view-grid').classList.add('active');
+    document.getElementById('we-view-list').classList.remove('active');
+    renderWeContent();
+  });
+  document.getElementById('we-view-list').addEventListener('click', () => {
+    weViewMode = 'list';
+    document.getElementById('we-view-list').classList.add('active');
+    document.getElementById('we-view-grid').classList.remove('active');
+    renderWeContent();
+  });
+  document.getElementById('we-search').addEventListener('input', renderWeContent);
+
+  function renderSidebar() { if (weOpen) renderExplorer(); }
+
+  function getAllFolderOptions(parentId, depth, excludeId) {
+    return folders
+      .filter(f => f.parentId === parentId && f.id !== excludeId)
+      .flatMap(f => [{ id: f.id, name: ('  '.repeat(depth)) + f.name }, ...getAllFolderOptions(f.id, depth+1, excludeId)]);
+  }
+
+  function renderFolderNode(folder, depth, container) {
+    const indent = depth * 14;
+    const children = folders.filter(f => f.parentId === folder.id);
+    const taskItems = tasks.filter(t => t.folderId === folder.id);
+
+    const row = document.createElement('div');
+    row.className = 'folder-item';
+    row.style.paddingLeft = (8 + indent) + 'px';
+
+    const arrow = document.createElement('span');
+    arrow.className = 'f-arrow' + (folder.expanded ? ' open' : '');
+    arrow.textContent = (children.length || taskItems.length) ? '▶' : ' ';
+    row.appendChild(arrow);
+
+    const icon = document.createElement('span');
+    icon.className = 'f-icon';
+    icon.className = 'f-icon';
+    icon.innerHTML = folder.expanded
+      ? '<svg viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 4.5 C1 3.7 1.6 3.2 2.3 3.2 L5.2 3.2 L6.3 2 L12 2 L12 4.5 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M1 4.5 L13 4.5 L11.5 11.5 L1 11.5 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>'
+      : '<svg viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 4.5 C1 3.7 1.6 3.2 2.3 3.2 L5.2 3.2 L6.3 2 L11.7 2 C12.4 2 13 2.6 13 3.2 L13 4.5 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><rect x="1" y="4.5" width="12" height="8" rx="0.5" stroke="currentColor" stroke-width="1"/></svg>';
+    row.appendChild(icon);
+
+    const name = document.createElement('span');
+    name.className = 'f-name';
+    name.textContent = folder.name;
+    row.appendChild(name);
+
+    const actions = document.createElement('span');
+    actions.className = 'f-actions';
+
+    const addSubBtn = document.createElement('span');
+    addSubBtn.className = 'f-act-btn'; addSubBtn.textContent = '⊕'; addSubBtn.title = 'new subfolder';
+    addSubBtn.addEventListener('click', e => { e.stopPropagation(); createFolder(folder.id); });
+    actions.appendChild(addSubBtn);
+
+    const renBtn = document.createElement('span');
+    renBtn.className = 'f-act-btn'; renBtn.textContent = '~'; renBtn.title = 'rename';
+    renBtn.addEventListener('click', e => { e.stopPropagation(); startRenameFolder(folder, name); });
+    actions.appendChild(renBtn);
+
+    const delBtn = document.createElement('span');
+    delBtn.className = 'f-act-btn del'; delBtn.textContent = '✕'; delBtn.title = 'delete folder';
+    delBtn.addEventListener('click', e => { e.stopPropagation(); deleteFolder(folder.id); });
+    actions.appendChild(delBtn);
+
+    row.appendChild(actions);
+
+    row.addEventListener('click', () => {
+      folder.expanded = !folder.expanded;
+      renderSidebar();
+    });
+
+    container.appendChild(row);
+
+    if (folder.expanded) {
+      // render tasks in this folder
+      taskItems.forEach(t => {
+        const tr = document.createElement('div');
+        tr.className = 'sb-task-item' + (t.done ? ' done-task' : '');
+        tr.style.paddingLeft = (28 + indent) + 'px';
+        const dot = document.createElement('span');
+        dot.className = 'sb-task-dot' + (t.priority ? ' '+t.priority : '');
+        tr.appendChild(dot);
+        const lbl = document.createElement('span');
+        lbl.style.flex = '1';
+        lbl.textContent = t.text;
+        tr.appendChild(lbl);
+        const mvBtn = document.createElement('span');
+        mvBtn.className = 'f-act-btn'; mvBtn.textContent = '↪'; mvBtn.title = 'move to folder';
+        mvBtn.style.display = 'none';
+        mvBtn.addEventListener('click', e => { e.stopPropagation(); openMoveModal(t); });
+        tr.appendChild(mvBtn);
+        tr.addEventListener('mouseenter', () => mvBtn.style.display = '');
+        tr.addEventListener('mouseleave', () => mvBtn.style.display = 'none');
+        tr.addEventListener('click', () => openDescModal(t));
+        container.appendChild(tr);
+      });
+      // render subfolders
+      children.forEach(child => renderFolderNode(child, depth + 1, container));
+    }
+  }
+
+  function renderSidebar() { if (weOpen) renderExplorer(); }
+
+  function createFolder(parentId = null) {
+    const folder = { id: folderIdCounter++, name: 'new folder', parentId, expanded: true };
+    folders.push(folder);
+    if (!weOpen) openExplorer();
+    else renderExplorer();
+    setTimeout(() => {
+      const cards = weItems.querySelectorAll('.we-folder-card-name, .we-folder-row-name');
+      const target = [...cards].find(el => el.textContent === 'new folder');
+      if (target) { const container = target.closest('.we-folder-card, .we-folder-row'); startWeRename(folder, target, container); }
+    }, 80);
+    print('  [+] folder "' + folder.name + '" criada!', 'info');
+  }
+
+  function startRenameFolder(folder, nameEl) {
+    const inp = document.createElement('input');
+    inp.className = 'folder-name-input';
+    inp.value = folder.name;
+    nameEl.replaceWith(inp);
+    inp.focus(); inp.select();
+    const finish = () => {
+      const val = inp.value.trim();
+      if (val) { folder.name = val; }
+      renderSidebar();
+    };
+    inp.addEventListener('blur', finish);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finish(); } if (e.key === 'Escape') { renderSidebar(); } });
+  }
+
+  function deleteFolder(folderId) {
+    // move tasks in this folder to root
+    tasks.forEach(t => { if (t.folderId === folderId) t.folderId = null; });
+    // delete subfolders recursively
+    function delRecursive(id) {
+      folders.filter(f => f.parentId === id).forEach(f => delRecursive(f.id));
+      tasks.forEach(t => { if (t.folderId === id) t.folderId = null; });
+      folders = folders.filter(f => f.id !== id);
+    }
+    delRecursive(folderId);
+    renderSidebar();
+    print('  [x] folder removed.', 'err');
+  }
+
+  // sb-new-folder-btn removed
+
+  function openMoveModal(task) {
+    if (!folders.length) {
+      print('  no folders yet. use  mkdir <name>  to create one.', 'warn');
+      return;
+    }
+    editingTask = task;
+    document.getElementById('edit-bar-title').textContent = 'MOVER // TASK #' + task.id;
+    editText.value     = task.text;
+    editPriority.value = task.priority || '';
+    editTag.value      = task.tag || '';
+    editDue.value      = task.due || '';
+    editFolderSel.innerHTML = '<option value="">— no folder —</option>';
+    getAllFolderOptions(null, 0, null).forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt.id; o.textContent = opt.name;
+      if (task.folderId === opt.id) o.selected = true;
+      editFolderSel.appendChild(o);
+    });
+    editModal.classList.add('open');
+    setTimeout(() => editFolderSel.focus(), 50);
+  }
+
+  // ── Edit modal ───────────────────────────────────────────
+  let editingTask = null;
+  const editModal    = document.getElementById('edit-modal');
+  const editText     = document.getElementById('edit-text');
+  const editPriority = document.getElementById('edit-priority');
+  const editTag      = document.getElementById('edit-tag');
+  const editDue      = document.getElementById('edit-due');
+  const editFolderSel= document.getElementById('edit-folder');
+
+  function openEditModal(task) {
+    editingTask = task;
+    document.getElementById('edit-bar-title').textContent = 'EDIT // TASK #' + task.id;
+    editText.value     = task.text;
+    editPriority.value = task.priority || '';
+    editTag.value      = task.tag || '';
+    editDue.value      = task.due || '';
+
+    // populate folder select
+    editFolderSel.innerHTML = '<option value="">— no folder —</option>';
+    getAllFolderOptions(null, 0, null).forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt.id; o.textContent = opt.name;
+      if (task.folderId === opt.id) o.selected = true;
+      editFolderSel.appendChild(o);
+    });
+
+    editModal.classList.add('open');
+    setTimeout(() => editText.focus(), 50);
+  }
+
+  function closeEditModal() {
+    editModal.classList.remove('open');
+    editingTask = null;
+    input.focus();
+  }
+
+  function saveEdit() {
+    if (!editingTask) return;
+    const newText = editText.value.trim();
+    if (!newText) { editText.focus(); return; }
+    editingTask.text     = newText;
+    editingTask.priority = editPriority.value || null;
+    editingTask.tag      = editTag.value.trim().toLowerCase() || null;
+    editingTask.due      = editDue.value.trim() || null;
+    editingTask.folderId = editFolderSel.value ? parseInt(editFolderSel.value) : null;
+    printSeq([['',''],['  [✎] task #'+editingTask.id+' updated!','info'],['  > '+editingTask.text,'bright'],['','']]);
+    closeEditModal();
+    renderSidebar();
+  }
+
+  document.getElementById('edit-close').addEventListener('click', closeEditModal);
+  document.getElementById('edit-save').addEventListener('click', saveEdit);
+  editModal.addEventListener('click', e => { if (e.target === editModal) closeEditModal(); });
+  // ─────────────────────────────────────────────────────────
+
+  // ── Calendário ───────────────────────────────────────────
+  const calPanel     = document.getElementById('cal-panel');
+  const calDays      = document.getElementById('cal-days');
+  const calMonthLbl  = document.getElementById('cal-month-label');
+  const calTaskModal = document.getElementById('cal-task-modal');
+  const calTaskBody  = document.getElementById('cal-task-body');
+  const calTaskTitle = document.getElementById('cal-task-title');
+
+  let calOpen   = false;
+  let calYear   = new Date().getFullYear();
+  let calMonth  = new Date().getMonth(); // 0-based
+  let calSelRow = 0, calSelCol = 0;
+  let calGrid   = []; // array de semanas, cada semana = 7 células {day, hasTasks}
+
+  const MESES = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE',
+                 'JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+
+  function parseDue(due) {
+    if (!due) return null;
+    const parts = due.split('/');
+    if (parts.length < 2) return null;
+    const d = parseInt(parts[0]), m = parseInt(parts[1]) - 1;
+    const y = parts[2] ? parseInt(parts[2]) : new Date().getFullYear();
+    if (isNaN(d) || isNaN(m)) return null;
+    return { d, m, y };
+  }
+
+  function getTasksForDay(day, month, year) {
+    return tasks.filter(t => {
+      if (!t.due) return false;
+      const p = parseDue(t.due);
+      if (!p) return false;
+      return p.d === day && p.m === month && p.y === year;
+    });
+  }
+
+  function buildCalendar() {
+    calMonthLbl.textContent = MESES[calMonth] + ' ' + calYear;
+    calDays.innerHTML = '';
+    calGrid = [];
+
+    const firstDay = new Date(calYear, calMonth, 1).getDay();
+    const totalDays = new Date(calYear, calMonth + 1, 0).getDate();
+    const today = new Date();
+
+    let cells = [];
+    for (let i = 0; i < firstDay; i++) cells.push(null);
+    for (let d = 1; d <= totalDays; d++) cells.push(d);
+    while (cells.length % 7 !== 0) cells.push(null);
+
+    // build grid rows
+    for (let r = 0; r < cells.length / 7; r++) {
+      const row = [];
+      for (let c = 0; c < 7; c++) {
+        const day = cells[r * 7 + c];
+        const taskList = day ? getTasksForDay(day, calMonth, calYear) : [];
+        row.push({ day, taskList });
+      }
+      calGrid.push(row);
+    }
+
+    // render cells
+    calGrid.forEach((row, ri) => {
+      row.forEach((cell, ci) => {
+        const el = document.createElement('div');
+        el.className = 'cal-day';
+        if (!cell.day) {
+          el.classList.add('empty');
+        } else {
+          el.dataset.row = ri; el.dataset.col = ci;
+          const numEl = document.createElement('span');
+          numEl.textContent = String(cell.day).padStart(2, '0');
+          el.appendChild(numEl);
+
+          if (cell.day === today.getDate() && calMonth === today.getMonth() && calYear === today.getFullYear()) {
+            el.classList.add('today');
+          }
+          if (cell.taskList.length) {
+            el.classList.add('has-task');
+            cell.taskList.forEach(t => {
+              const dot = document.createElement('div');
+              dot.className = 'cal-dot' + (t.priority ? ' '+t.priority : '');
+              el.appendChild(dot);
+            });
+            el.addEventListener('click', () => openCalTaskModal(cell.day, cell.taskList));
+          }
+        }
+        calDays.appendChild(el);
+      });
+    });
+
+    // set selection to first row with a valid day
+    calSelRow = 0; calSelCol = 0;
+    outer: for (let r = 0; r < calGrid.length; r++) {
+      for (let c = 0; c < 7; c++) {
+        if (calGrid[r][c].day) { calSelRow = r; calSelCol = c; break outer; }
+      }
+    }
+    calHighlight();
+  }
+
+  function calHighlight() {
+    document.querySelectorAll('.cal-day.selected').forEach(el => el.classList.remove('selected'));
+    const cell = calGrid[calSelRow]?.[calSelCol];
+    if (!cell || !cell.day) return;
+    const el = calDays.querySelector(`[data-row="${calSelRow}"][data-col="${calSelCol}"]`);
+    if (el) { el.classList.add('selected'); el.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  function calMoveSelection(dr, dc) {
+    let r = calSelRow, c = calSelCol;
+    let attempts = 0;
+    do {
+      c += dc; r += dr;
+      if (c < 0) { c = 6; r--; }
+      if (c > 6) { c = 0; r++; }
+      if (r < 0) r = calGrid.length - 1;
+      if (r >= calGrid.length) r = 0;
+      attempts++;
+    } while (!calGrid[r]?.[c]?.day && attempts < 50);
+    if (calGrid[r]?.[c]?.day) { calSelRow = r; calSelCol = c; calHighlight(); }
+  }
+
+  function openCalTaskModal(day, taskList) {
+    calTaskTitle.textContent = 'TASKS // ' + String(day).padStart(2,'0') + '/' + String(calMonth+1).padStart(2,'0') + '/' + calYear;
+    calTaskBody.innerHTML = '';
+    taskList.forEach(t => {
+      const item = document.createElement('div');
+      item.className = 'cal-task-item';
+      const name = document.createElement('div');
+      name.className = 'cal-task-name';
+      name.textContent = '> ' + t.text;
+      item.appendChild(name);
+      const meta = document.createElement('div');
+      meta.className = 'cal-task-meta';
+      if (t.priority) {
+        const sp = document.createElement('span');
+        sp.className = t.priority;
+        sp.textContent = '[' + PRIO_LABEL[t.priority] + ']';
+        meta.appendChild(sp);
+      }
+      if (t.tag) {
+        const sp = document.createElement('span'); sp.textContent = '#' + t.tag; meta.appendChild(sp);
+      }
+      const status = document.createElement('span');
+      status.textContent = t.done ? '✓ DONE' : '○ PENDING';
+      if (t.done) status.style.color = '#2e3d28';
+      meta.appendChild(status);
+      if (t.image) {
+        const sp = document.createElement('span'); sp.textContent = '[IMG]'; meta.appendChild(sp);
+      }
+      item.appendChild(meta);
+      calTaskBody.appendChild(item);
+    });
+    calTaskModal.classList.add('open');
+  }
+
+  function closeCalTaskModal() {
+    calTaskModal.classList.remove('open');
+    input.focus();
+  }
+
+  function toggleCal() {
+    calOpen = !calOpen;
+    // sb-cal-btn removed
+    calPanel.classList.toggle('open', calOpen);
+    output.style.display = calOpen ? 'none' : '';
+    if (calOpen) { buildCalendar(); input.focus(); }
+  }
+
+  // sb-cal-btn removed
+  document.getElementById('cal-prev').addEventListener('click', () => {
+    calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } buildCalendar();
+  });
+  document.getElementById('cal-next').addEventListener('click', () => {
+    calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } buildCalendar();
+  });
+  document.getElementById('cal-task-close').addEventListener('click', closeCalTaskModal);
+  calTaskModal.addEventListener('click', e => { if (e.target === calTaskModal) closeCalTaskModal(); });
+  // ─────────────────────────────────────────────────────────
+
+  // ── Notes system ─────────────────────────────────────────
+  let notes = [];
+  let noteIdCounter = 1;
+  let activeNoteId = null;
+
+  const notesModal      = document.getElementById('notes-modal');
+  const notesList       = document.getElementById('notes-list');
+  const noteEditorInner = document.getElementById('notes-editor-inner');
+  const notesEmpty      = document.getElementById('notes-empty');
+  const noteTitleInput  = document.getElementById('note-title-input');
+  const noteBodyInput   = document.getElementById('note-body-input');
+
+  function fmtNoteDate(ts) {
+    const d = new Date(ts);
+    return d.getDate().toString().padStart(2,'0') + '/' +
+           (d.getMonth()+1).toString().padStart(2,'0') + ' ' +
+           d.getHours().toString().padStart(2,'0') + ':' +
+           d.getMinutes().toString().padStart(2,'0');
+  }
+
+  function renderNotesList() {
+    notesList.innerHTML = '';
+    if (!notes.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'padding:12px;font-size:10px;color:#1c2218;letter-spacing:1px;';
+      empty.textContent = 'no notes yet.';
+      notesList.appendChild(empty);
+      return;
+    }
+    [...notes].reverse().forEach(n => {
+      const item = document.createElement('div');
+      item.className = 'note-item' + (n.id === activeNoteId ? ' selected' : '');
+      item.dataset.id = n.id;
+      const title = document.createElement('div');
+      title.className = 'note-item-title';
+      title.textContent = n.title || '(no title)';
+      const meta = document.createElement('div');
+      meta.className = 'note-item-meta';
+      meta.textContent = fmtNoteDate(n.updatedAt);
+      item.appendChild(title);
+      item.appendChild(meta);
+      item.addEventListener('click', () => selectNote(n.id));
+      notesList.appendChild(item);
+    });
+  }
+
+  function selectNote(id) {
+    saveCurrentNote(false);
+    activeNoteId = id;
+    const n = notes.find(n => n.id === id);
+    if (!n) return;
+    noteTitleInput.value = n.title;
+    noteBodyInput.value  = n.body;
+    notesEmpty.style.display = 'none';
+    noteEditorInner.style.display = 'flex';
+    renderNotesList();
+    setTimeout(() => noteBodyInput.focus(), 50);
+  }
+
+  function saveCurrentNote(feedback = true) {
+    if (!activeNoteId) return;
+    const n = notes.find(n => n.id === activeNoteId);
+    if (!n) return;
+    n.title     = noteTitleInput.value.trim() || '(no title)';
+    n.body      = noteBodyInput.value;
+    n.updatedAt = Date.now();
+    renderNotesList();
+    if (feedback) {
+      const hint = document.getElementById('notes-hint');
+      hint.textContent = 'saved!';
+      hint.style.color = '#4a6e38';
+      setTimeout(() => { hint.textContent = 'ctrl+s to save'; hint.style.color = ''; }, 1500);
+    }
+  }
+
+  function createNote() {
+    saveCurrentNote(false);
+    const n = { id: noteIdCounter++, title: '', body: '', createdAt: Date.now(), updatedAt: Date.now() };
+    notes.push(n);
+    activeNoteId = n.id;
+    noteTitleInput.value = '';
+    noteBodyInput.value  = '';
+    notesEmpty.style.display = 'none';
+    noteEditorInner.style.display = 'flex';
+    renderNotesList();
+    setTimeout(() => noteTitleInput.focus(), 50);
+  }
+
+  function deleteCurrentNote() {
+    if (!activeNoteId) return;
+    notes = notes.filter(n => n.id !== activeNoteId);
+    activeNoteId = null;
+    notesEmpty.style.display = '';
+    noteEditorInner.style.display = 'none';
+    renderNotesList();
+  }
+
+  function openNotesModal(autoNew = false) {
+    notesModal.classList.add('open');
+    renderNotesList();
+    if (autoNew) { createNote(); return; }
+    if (activeNoteId) {
+      selectNote(activeNoteId);
+    } else if (notes.length) {
+      selectNote(notes[notes.length - 1].id);
+    }
+  }
+
+  function closeNotesModal() {
+    saveCurrentNote(false);
+    notesModal.classList.remove('open');
+    input.focus();
+  }
+
+  document.getElementById('notes-close').addEventListener('click', closeNotesModal);
+  notesModal.addEventListener('click', e => { if (e.target === notesModal) closeNotesModal(); });
+  document.getElementById('notes-new-btn').addEventListener('click', createNote);
+  document.getElementById('notes-save-btn').addEventListener('click', () => saveCurrentNote(true));
+  document.getElementById('notes-del-btn').addEventListener('click', deleteCurrentNote);
+
+  noteBodyInput.addEventListener('keydown', e => {
+    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCurrentNote(true); }
+  });
+  noteTitleInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); noteBodyInput.focus(); }
+    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCurrentNote(true); }
+  });
+  // ─────────────────────────────────────────────────────────
+
+  function boot() {
+    printSeq([
+      ['',''],
+      ['  TASK SYSTEM — REMOTE UNIT INTERFACE v1.0','head'],
+      ['  connection established. signal stable.','sys'],
+      ['',''],
+      ['  >> type  help  to see available commands.','info'],
+      ['',''],
+    ]);
+  }
+
+  const COMMANDS = {
+    help() {
+      helpNavActive = true;
+      helpNavIdx    = 0;
+      helpNavItems  = [];
+
+      const groups = [
+        { label: 'ADD TASKS', keys: [0,1,2,3,4,5] },
+        { label: 'GUIDED MENU',       keys: [6] },
+        { label: 'VIEW / SEARCH',      keys: [7,8] },
+        { label: 'IMAGES',           keys: [9,10] },
+        { label: 'FOLDERS',            keys: [18,19,20,22] },
+        { label: 'MANAGE',         keys: [11,12,13,14,15,16,17,21] },
+      ];
+
+      async function renderHelp() {
+        await printSeq([['',''],['  COMMANDS  —  ↑↓ to navigate · ENTER to see details','head'],['','']]);
+
+        for (const grp of groups) {
+          await printSeq([['  ' + grp.label, 'sys']]);
+          for (const ki of grp.keys) {
+            const item = HELP_ITEMS[ki];
+            const d = document.createElement('div');
+            d.className = 'line muted help-item';
+            d.textContent = '  ' + item.cmd;
+            d.dataset.idx = ki;
+            d.addEventListener('click', () => { openHelpModal(item); });
+            output.appendChild(d);
+            helpNavItems.push(d);
+            output.scrollTop = output.scrollHeight;
+            await new Promise(r => setTimeout(r, 30));
+          }
+          await printSeq([['','']]);
+        }
+        await printSeq([['  ↑ ↓ to navigate between commands · ENTER to see details','sys'],['','']]);
+        helpNavSelect(0);
+      }
+      renderHelp();
+    },
+
+    config() { showConfigMenu(); },
+
+    add(args) {
+      if (!args.length) { print('  ERROR: write the task. e.g.: add buy bread', 'err'); return; }
+      const data = parseAddArgs(args);
+      if (!data.text) { print('  ERROR: write the task. e.g.: add buy bread', 'err'); return; }
+      if (data.image && data.image.toLowerCase() === 'upload') {
+        // abre seletor de arquivo e cria a task depois
+        const fu = document.getElementById('file-upload');
+        fu.onchange = function() {
+          const file = fu.files[0];
+          if (!file) { finalizeTask(data); fu.value=''; return; }
+          const reader = new FileReader();
+          reader.onload = function(e) { data.image = e.target.result; finalizeTask(data); fu.value=''; };
+          reader.readAsDataURL(file);
+        };
+        print(''); print('  opening file picker...', 'sys'); print('');
+        fu.click();
+      } else {
+        finalizeTask(data);
+      }
+    },
+
+    list(args) {
+      let filterP = null, filterT = null;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '-p' && args[i+1]) filterP = args[++i].toLowerCase();
+        if (args[i] === '-t' && args[i+1]) filterT = args[++i].toLowerCase();
+      }
+      let visible = [...tasks];
+      if (filterP) visible = visible.filter(t => t.priority === filterP);
+      if (filterT) visible = visible.filter(t => t.tag === filterT);
+      const pending = visible.filter(t => !t.done);
+      const done    = visible.filter(t => t.done);
+
+      // Render header as text lines
+      const headerLines = [['','']];
+      if (visible.length === 0) {
+        headerLines.push(['  no tasks found.','warn']);
+        headerLines.push(['','']);
+        printSeq(headerLines); return;
+      }
+      headerLines.push(['  ┌──────────────────────────────────────────────┐','muted']);
+      headerLines.push(['  │  YOUR LIST                                   │','head']);
+      headerLines.push(['  ├──────────────────────────────────────────────┤','muted']);
+
+      async function renderListLines() {
+        await printSeq(headerLines);
+        if (pending.length) {
+          await printSeq([['  │  TO DO                                   │','warn']]);
+          for (const t of pending) {
+            const label = taskLabel(t);
+            const rowText = ('  │  ['+t.id+'] '+label).padEnd(48)+'│';
+            print(rowText, taskCls(t));
+          }
+        }
+        if (done.length) {
+          await printSeq([['  │  DONE                                      │','dim']]);
+          for (const t of done) {
+            const rowText = ('  │  [✓'+t.id+'] '+t.text).padEnd(48)+'│';
+            print(rowText, 'done');
+          }
+        }
+        await printSeq([
+          ['  └──────────────────────────────────────────────┘','muted'],
+          ['  total: '+visible.length+'  to do: '+pending.length+'  done: '+done.length,'sys'],
+          ['','']
+        ]);
+      }
+      renderListLines();
+    },
+
+    search(args) {
+      const q = args.join(' ').trim().toLowerCase();
+      if (!q) { print('  ERROR: type what to search. e.g.: search meeting','err'); return; }
+      const found = tasks.filter(t => t.text.toLowerCase().includes(q) || (t.tag && t.tag.includes(q)));
+      const lines = [['','']];
+      if (found.length === 0) {
+        lines.push(['  no task with "'+q+'"','warn']);
+      } else {
+        lines.push(['  RESULTS FOR "'+q+'"','head']);
+        found.forEach(t => lines.push(['  ['+t.id+'] '+taskLabel(t), taskCls(t)]));
+        lines.push(['  '+found.length+' task(s) found.','sys']);
+      }
+      lines.push(['','']);
+      printSeq(lines);
+    },
+
+    done(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: done 2','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      if (task.done) { print('  this task is already done.','warn'); return; }
+      task.done = true;
+      printSeq([['',''],['  [✓] task #'+id+' marked as done!','sys'],['','']]);
+      renderSidebar();
+    },
+
+    undone(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: undone 2','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      task.done = false;
+      printSeq([['',''],['  [~] task #'+id+' moved back to list.','warn'],['','']]);
+      renderSidebar();
+    },
+
+    remove(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: remove 3','err'); return; }
+      const idx = tasks.findIndex(t => t.id === id);
+      if (idx === -1) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      tasks.splice(idx, 1);
+      printSeq([['',''],['  [x] task #'+id+' deleted.','err'],['','']]);
+      renderSidebar();
+    },
+
+    clear() {
+      const before = tasks.length;
+      tasks = tasks.filter(t => !t.done);
+      const removed = before - tasks.length;
+      printSeq([['',''],['  [x] '+removed+' completed task(s) removed.','sys'],['','']]);
+      renderSidebar();
+    },
+
+    reset() {
+      tasks = []; idCounter = 1;
+      printSeq([['',''],['  [!!] list cleared. everything deleted.','err'],['','']]);
+      renderSidebar();
+    },
+
+    img(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: img 2','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      if (!task.image) { print('  task #'+id+' has no image. use: addimg '+id,'warn'); return; }
+      openModal(task);
+    },
+
+    addimg(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: addimg 2','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      // Ask how to add
+      printSeq([
+        ['',''],
+        ['  how do you want to add the image to task #'+id+'?','info'],
+        ['  [1]  upload from computer','bright'],
+        ['  [2]  paste a URL','bright'],
+        ['  [0]  cancel','muted'],
+        ['',''],
+      ]);
+      configMode = 'addimg_method';
+      configData = { targetId: id };
+      setPrompt('img >', true);
+    },
+
+    cls() { output.innerHTML = ''; },
+
+    cal() { toggleCal(); },
+
+    desc(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. ex: desc 2 my note','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      const text = args.slice(1).join(' ').trim();
+      if (!text) {
+        // no text: open description modal
+        openDescModal(task);
+        return;
+      }
+      task.description = text;
+      printSeq([['',''],['  [✎] description of task #'+id+' saved!','sys'],['  > '+text,'muted'],['','']]);
+    },
+
+    cd(args) {
+      if (!args.length || args[0] === '~' || args[0] === '/') {
+        openExplorer();
+      } else {
+        // try to open folder by name
+        const name = args.join(' ').trim();
+        const folder = folders.find(f => f.name.toLowerCase() === name.toLowerCase());
+        if (folder) {
+          openExplorer();
+          setTimeout(() => navigateToFolder(folder.id), 100);
+        } else {
+          printSeq([['',''],['  [cd] abrindo explorador...','sys'],['','']]);
+          openExplorer();
+        }
+      }
+    },
+
+    edit(args) {
+      const id = parseInt(args[0]);
+      if (isNaN(id)) { print('  ERROR: provide the number. e.g.: edit 2','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      openEditModal(task);
+    },
+
+    mkdir(args) {
+      const name = args.join(' ').trim();
+      if (!name) { print('  ERROR: provide a name. e.g.: mkdir work','err'); return; }
+      const folder = { id: folderIdCounter++, name, parentId: null, expanded: true };
+      folders.push(folder);
+      renderSidebar();
+      printSeq([['',''],['  [+] folder "'+name+'" criada!','info'],['  use the folder explorer to create subfolders.','sys'],['','']]);
+    },
+
+    rmdir(args) {
+      const name = args.join(' ').trim();
+      if (!name) { print('  ERROR: provide the folder name. e.g.: rmdir work','err'); return; }
+      const folder = folders.find(f => f.name.toLowerCase() === name.toLowerCase());
+      if (!folder) { print('  ERROR: folder "'+name+'" not found.','err'); return; }
+      deleteFolder(folder.id);
+    },
+
+    mv(args) {
+      const id = parseInt(args[0]);
+      const folderName = args.slice(1).join(' ').trim();
+      if (isNaN(id)) { print('  ERROR: provide the task number. ex: mv 2 work','err'); return; }
+      const task = tasks.find(t => t.id === id);
+      if (!task) { print('  ERRO: não achei a task #'+id,'err'); return; }
+      if (!folderName || folderName === '-') {
+        task.folderId = null;
+        printSeq([['',''],['  [↪] task #'+id+' moved to loose list.','info'],['','']]);
+        renderSidebar(); return;
+      }
+      const folder = folders.find(f => f.name.toLowerCase() === folderName.toLowerCase());
+      if (!folder) {
+        print('  ERROR: folder "'+folderName+'" not found. use  lsdir  to see folders.','err'); return;
+      }
+      task.folderId = folder.id;
+      printSeq([['',''],['  [↪] task #'+id+' moved to folder "'+folder.name+'".','info'],['','']]);
+      renderSidebar();
+    },
+
+    lsdir() {
+      if (!folders.length) { printSeq([['',''],['  no folders created yet.','warn'],['','']]);  return; }
+      const lines = [['',''],['  FOLDERS:','head']];
+      function listRec(parentId, depth) {
+        folders.filter(f=>f.parentId===parentId).forEach(f=>{
+          const count = tasks.filter(t=>t.folderId===f.id).length;
+          lines.push(['  '+'  '.repeat(depth)+'[/] '+f.name+' ('+count+' task(s))','muted']);
+          listRec(f.id, depth+1);
+        });
+      }
+      listRec(null,0);
+      lines.push(['','']);
+      printSeq(lines);
+    },
+
+    note(args) {
+      if (!args.length) { openNotesModal(false); return; }
+      if (args[0] === 'new') { openNotesModal(true); return; }
+      const id = parseInt(args[0]);
+      if (!isNaN(id)) {
+        const n = notes.find(n => n.id === id);
+        if (!n) { print('  ERRO: note #'+id+' not found.','err'); return; }
+        openNotesModal(false); setTimeout(() => selectNote(id), 50); return;
+      }
+      print('  usage: note | note new | note <id>','warn');
+    },
+
+    notes() {
+      if (!notes.length) { printSeq([['',''],['  no notes yet. use: note new','warn'],['','']]); return; }
+      const lines = [['',''],['  NOTES:','head']];
+      notes.forEach(n => lines.push(['  ['+n.id+'] '+(n.title||'(no title)')+'  '+fmtNoteDate(n.updatedAt),'muted']));
+      lines.push(['','']);
+      printSeq(lines);
+    },
+  };
+
+  // ── MV autocomplete popup ───────────────────────────────
+  const mvPopup = document.getElementById('mv-popup');
+  let mvActive = false, mvIdx = -1, mvItems = [], mvPendingId = null;
+
+  function getAllFolderFlat(parentId, depth) {
+    const result = [];
+    folders.filter(f => f.parentId === parentId).forEach(f => {
+      result.push({ id: f.id, name: f.name, depth });
+      getAllFolderFlat(f.id, depth + 1).forEach(x => result.push(x));
+    });
+    return result;
+  }
+
+  function buildMvPopup(taskId) {
+    mvPendingId = taskId;
+    const all = getAllFolderFlat(null, 0);
+    // Add "no folder" option at top
+    const withNone = [{ id: null, name: '— no folder —', depth: 0 }, ...all];
+    mvPopup.innerHTML = '';
+    const hint = document.createElement('div');
+    hint.className = 'mv-hint';
+    hint.textContent = '↑↓ navegar · ENTER selecionar · ESC cancel';
+    mvPopup.appendChild(hint);
+    mvItems = [];
+    withNone.forEach((f, i) => {
+      const el = document.createElement('div');
+      el.className = 'mv-item';
+      const depth = document.createElement('span');
+      depth.className = 'mv-item-depth';
+      depth.textContent = '  '.repeat(f.depth);
+      el.appendChild(depth);
+      const svgStr = f.id === null
+        ? ''
+        : '<svg style="width:11px;height:11px;flex-shrink:0;color:#3d5234" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 4.5 C1 3.7 1.6 3.2 2.3 3.2 L5.2 3.2 L6.3 2 L11.7 2 C12.4 2 13 2.6 13 3.2 L13 4.5 Z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><rect x="1" y="4.5" width="12" height="8" rx="0.5" stroke="currentColor" stroke-width="1"/></svg>';
+      if (svgStr) { const wrap = document.createElement('span'); wrap.innerHTML = svgStr; el.appendChild(wrap); }
+      const nm = document.createElement('span');
+      nm.className = 'mv-item-name';
+      nm.textContent = f.name;
+      el.appendChild(nm);
+      el.dataset.fid = f.id !== null ? f.id : '';
+      el.addEventListener('click', () => { mvSelectIdx(i); mvConfirm(); });
+      mvPopup.appendChild(el);
+      mvItems.push(el);
+    });
+    mvIdx = -1;
+    mvPopup.classList.add('open');
+    mvActive = true;
+  }
+
+  function closeMvPopup() {
+    mvPopup.classList.remove('open');
+    mvActive = false;
+    mvIdx = -1;
+    mvItems = [];
+    mvPendingId = null;
+  }
+
+  function mvSelectIdx(i) {
+    mvItems.forEach((el, j) => el.classList.toggle('selected', j === i));
+    mvIdx = i;
+    if (mvItems[i]) mvItems[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  function mvConfirm() {
+    if (mvIdx < 0 || !mvItems[mvIdx]) return;
+    const fid = mvItems[mvIdx].dataset.fid;
+    const folderId = fid === '' ? null : parseInt(fid);
+    const task = tasks.find(t => t.id === mvPendingId);
+    if (!task) { closeMvPopup(); return; }
+    task.folderId = folderId;
+    const folderName = folderId === null ? 'lista solta' : (folders.find(f => f.id === folderId)?.name || '?');
+    printSeq([['',''],['  [↪] task #'+task.id+' movida para: '+folderName+'.','info'],['','']]);
+    renderSidebar();
+    input.value = '';
+    closeMvPopup();
+  }
+
+  // Watch input for "mv <id>" pattern
+  function checkMvTrigger(val) {
+    if (configMode) { closeMvPopup(); return; }
+    const match = val.match(/^mv\s+(\d+)\s*$/i);
+    if (match) {
+      const id = parseInt(match[1]);
+      const task = tasks.find(t => t.id === id);
+      if (task && folders.length > 0) {
+        buildMvPopup(id);
+        return;
+      }
+    }
+    if (mvActive) closeMvPopup();
+  }
+  // ─────────────────────────────────────────────────────────
+
+  function run(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+
+    if (configMode) { handleConfig(trimmed); return; }
+
+    // sai do modo navegação ao rodar qualquer comando (exceto help)
+    if (trimmed.toLowerCase() !== 'help') {
+      helpNavActive = false;
+      helpNavItems  = [];
+    }
+
+    history.unshift(trimmed);
+    historyIdx = -1;
+    print('  sys://task-1 > '+trimmed, 'muted');
+    const parts = trimmed.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    const args = parts.slice(1);
+    if (COMMANDS[cmd]) {
+      COMMANDS[cmd](args);
+    } else {
+      printSeq([['',''],['  unknown command: '+cmd,'err'],['  >> try  help  to see what you can do.','muted'],['','']]);
+    }
+  }
+
+  input.addEventListener('input', e => {
+    checkMvTrigger(input.value);
+  });
+
+  input.addEventListener('keydown', e => {
+    // MV popup navigation
+    if (mvActive) {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        mvSelectIdx(mvIdx <= 0 ? mvItems.length - 1 : mvIdx - 1); return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        mvSelectIdx(mvIdx >= mvItems.length - 1 ? 0 : mvIdx + 1); return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (mvIdx >= 0) { mvConfirm(); } else { closeMvPopup(); }
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault(); closeMvPopup(); input.value = ''; return;
+      }
+    }
+    if (e.key === 'Enter') {
+      if (editModal.classList.contains('open') && document.activeElement !== editFolderSel) {
+        saveEdit(); return;
+      }
+      if (calTaskModal.classList.contains('open')) { closeCalTaskModal(); return; }
+      if (helpModal.classList.contains('open')) { closeHelpModal(); return; }
+      // calendar open: Enter on selected cell with tasks
+      if (calOpen && !input.value.trim()) {
+        const cell = calGrid[calSelRow]?.[calSelCol];
+        if (cell && cell.taskList.length) {
+          e.preventDefault(); openCalTaskModal(cell.day, cell.taskList); return;
+        }
+        return;
+      }
+      if (helpNavActive && !configMode && !input.value.trim()) {
+        e.preventDefault();
+        openHelpModal(HELP_ITEMS[parseInt(helpNavItems[helpNavIdx].dataset.idx)]);
+        return;
+      }
+      const val = input.value; input.value = ''; updateHighlight(); run(val);
+    } else if (e.key === 'Escape') {
+      if (mvActive) { closeMvPopup(); input.value = ''; return; }
+      if (weOpen) { closeExplorer(); return; }
+      if (notesModal.classList.contains('open')) { closeNotesModal(); return; }
+      if (descModal.classList.contains('open')) { closeDescModal(); return; }
+      if (editModal.classList.contains('open')) { closeEditModal(); return; }
+      if (calTaskModal.classList.contains('open')) { closeCalTaskModal(); return; }
+      if (helpModal.classList.contains('open')) { closeHelpModal(); return; }
+      if (calOpen) { toggleCal(); return; }
+      closeModal();
+    } else if (e.key === 'ArrowUp') {
+      if (calOpen && !configMode) { e.preventDefault(); calMoveSelection(-1, 0); return; }
+      if (helpNavActive && helpNavItems.length && !configMode) {
+        e.preventDefault();
+        helpNavIdx = (helpNavIdx - 1 + helpNavItems.length) % helpNavItems.length;
+        helpNavSelect(helpNavIdx); return;
+      }
+      if (!configMode) {
+        e.preventDefault();
+        if (historyIdx < history.length - 1) { historyIdx++; input.value = history[historyIdx]; }
+      }
+    } else if (e.key === 'ArrowDown') {
+      if (calOpen && !configMode) { e.preventDefault(); calMoveSelection(1, 0); return; }
+      if (helpNavActive && helpNavItems.length && !configMode) {
+        e.preventDefault();
+        helpNavIdx = (helpNavIdx + 1) % helpNavItems.length;
+        helpNavSelect(helpNavIdx); return;
+      }
+      if (!configMode) {
+        e.preventDefault();
+        if (historyIdx > 0) { historyIdx--; input.value = history[historyIdx]; }
+        else { historyIdx = -1; input.value = ''; }
+      }
+    } else if (e.key === 'ArrowLeft') {
+      if (calOpen && !configMode && !input.value) {
+        e.preventDefault();
+        if (calSelCol === 0 || !calGrid[calSelRow][calSelCol-1]?.day) {
+          // vai pro mês anterior
+          calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } buildCalendar();
+        } else {
+          calMoveSelection(0, -1);
+        }
+        return;
+      }
+    } else if (e.key === 'ArrowRight') {
+      if (calOpen && !configMode && !input.value) {
+        e.preventDefault();
+        const lastDay = new Date(calYear, calMonth + 1, 0).getDate();
+        const cell = calGrid[calSelRow]?.[calSelCol];
+        if (cell && cell.day === lastDay) {
+          calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } buildCalendar();
+        } else {
+          calMoveSelection(0, 1);
+        }
+        return;
+      }
+    }
+  });
+
+  // ── Syntax highlight no input ────────────────────────────
+  const KNOWN_CMDS = new Set(['help','config','add','list','search','done','undone','remove','clear','reset','img','addimg','cls','cal','cd','edit','mkdir','rmdir','mv','lsdir','note','notes']);
+
+  function updateHighlight() {
+    const val = input.value;
+    const hl = document.getElementById('cmd-highlight');
+    hl.innerHTML = '';
+    if (!val) return;
+
+    const spaceIdx = val.indexOf(' ');
+    const firstToken = spaceIdx === -1 ? val : val.slice(0, spaceIdx);
+    const rest = spaceIdx === -1 ? '' : val.slice(spaceIdx);
+    const isCmd = KNOWN_CMDS.has(firstToken.toLowerCase());
+
+    // cmd token
+    const cmdSpan = document.createElement('span');
+    cmdSpan.className = 'tok-cmd';
+    cmdSpan.style.color = isCmd ? '#7ab8cc' : '#a8b89a';
+    cmdSpan.textContent = firstToken;
+    hl.appendChild(cmdSpan);
+
+    if (!rest) return;
+
+    // parse rest for quoted strings — split into segments
+    const segments = [];
+    let i = 0;
+    while (i < rest.length) {
+      const ch = rest[i];
+      if (ch === '"' || ch === "'") {
+        const closeIdx = rest.indexOf(ch, i + 1);
+        if (closeIdx !== -1) {
+          if (i > 0 || segments.length) segments.push({ text: rest.slice(segments.reduce((a,s)=>a+s.text.length,0) + firstToken.length - firstToken.length, i), quote: false });
+          // find the plain text before this quote
+          const beforeQuote = rest.slice(segments.reduce((a,s)=>a+s.text.length,0), i);
+          if (beforeQuote) segments.push({ text: beforeQuote, quote: false });
+          segments.push({ text: rest.slice(i, closeIdx + 1), quote: true });
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+      i++;
+    }
+
+    // simpler approach: split by quote boundaries
+    hl.removeChild(cmdSpan);
+    hl.appendChild(cmdSpan);
+
+    // rebuild rest as spans splitting on quotes
+    const quoteRe = /(['"][^'"]*['"])/g;
+    let last = 0;
+    let match;
+    while ((match = quoteRe.exec(rest)) !== null) {
+      if (match.index > last) {
+        const plain = document.createElement('span');
+        plain.className = 'tok-rest';
+        plain.textContent = rest.slice(last, match.index);
+        hl.appendChild(plain);
+      }
+      const quoted = document.createElement('span');
+      quoted.className = 'tok-quote';
+      quoted.textContent = match[0];
+      hl.appendChild(quoted);
+      last = match.index + match[0].length;
+    }
+    if (last < rest.length) {
+      const plain = document.createElement('span');
+      plain.className = 'tok-rest';
+      plain.textContent = rest.slice(last);
+      hl.appendChild(plain);
+    }
+  }
+
+  input.addEventListener('input', updateHighlight);
+  input.addEventListener('keydown', () => setTimeout(updateHighlight, 0));
+  // ─────────────────────────────────────────────────────────
+
+  document.getElementById('terminal').addEventListener('click', e => {
+    if (!editModal.classList.contains('open') && !helpModal.classList.contains('open')) input.focus();
+  });
+  // ── DRAG SYSTEM ─────────────────────────────────────────
+  function makeDraggable(handle, panel) {
+    let dragging = false, startX, startY, origLeft, origTop;
+
+    handle.addEventListener('mousedown', e => {
+      if (e.target.closest('button, a, input, select, textarea, [id$="-close"], [id$="-btn"], .we-win-btn')) return;
+      dragging = true;
+
+      // Se o painel não tiver posição absoluta definida, centraliza primeiro
+      const rect = panel.getBoundingClientRect();
+      panel.style.left = rect.left + 'px';
+      panel.style.top  = rect.top  + 'px';
+      panel.style.transform = 'none';
+
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop  = rect.top;
+
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      let newLeft = origLeft + dx;
+      let newTop  = origTop  + dy;
+
+      // Limita dentro da viewport
+      const pw = panel.offsetWidth;
+      const ph = panel.offsetHeight;
+      newLeft = Math.max(0, Math.min(window.innerWidth  - pw, newLeft));
+      newTop  = Math.max(0, Math.min(window.innerHeight - ph, newTop));
+
+      panel.style.left = newLeft + 'px';
+      panel.style.top  = newTop  + 'px';
+    });
+
+    document.addEventListener('mouseup', () => { dragging = false; });
+  }
+
+  // Registra todos os painéis arrastáveis
+  makeDraggable(document.getElementById('desc-bar'),       document.getElementById('desc-inner'));
+  makeDraggable(document.getElementById('edit-bar'),       document.getElementById('edit-inner'));
+  makeDraggable(document.getElementById('img-modal-bar'),  document.getElementById('img-modal-inner'));
+  makeDraggable(document.getElementById('we-titlebar'),    document.getElementById('we-window'));
+  // ─────────────────────────────────────────────────────────
+
+  boot();
+  input.focus();
+</script>
+</body>
+</html>
